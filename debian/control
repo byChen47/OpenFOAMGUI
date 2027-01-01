@@ -1,0 +1,31 @@
+Source: openfoamgui
+Section: science
+Priority: optional
+Maintainer: Chen Boyao <bychen47@github.com>
+Build-Depends: debhelper-compat (= 12),
+               qt6-base-dev (>= 6.2.0),
+               qt6-svg-dev,
+               libqt6svgwidgets6,
+               g++ (>= 10)
+Standards-Version: 4.6.0
+Homepage: https://github.com/byChen47/OpenFOAMGUI
+
+Package: openfoamgui
+Architecture: amd64
+Depends: ${shlibs:Depends}, ${misc:Depends},
+         libqt6widgets6,
+         libqt6gui6,
+         libqt6core6,
+         libqt6svg6,
+         libqt6svgwidgets6
+Recommends: openfoam, paraview, python3, g++
+Description: STAR-CCM+ inspired workbench for OpenFOAM v2606
+ OpenFOAM Workbench is a Qt 6 desktop application for pre-processing,
+ meshing, running and reviewing OpenFOAM CFD cases. It provides a
+ simulation tree, interactive 3D polyMesh scene, context properties,
+ run setup and workflow execution, live solver console, v2606 case
+ templates, and a code editor with OpenFOAM syntax highlighting.
+ .
+ Targets OpenFOAM v2606 (ESI / OpenCFD) and connects to WSL2 or a local
+ bash shell at runtime. On Windows it detects an installed OpenFOAM inside
+ WSL automatically. No solver is bundled.

@@ -1,0 +1,7 @@
+#!/usr/bin/env bash
+set -u
+source "$(dirname "${BASH_SOURCE[0]}")/_mock_common.sh"
+
+mock_banner "renumberMesh"
+echo "Renumbering mesh... done (test shim, no files changed)"
+echo "End"

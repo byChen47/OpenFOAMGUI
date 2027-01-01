@@ -1,5 +1,37 @@
 <RCC>
     <qresource prefix="/">
         <file alias="bychen.ico">src/bychen.ico</file>
+        <file alias="icons/tab-close.svg">src/icons/tab-close.svg</file>
+        <file alias="icons/tab-close-hover.svg">src/icons/tab-close-hover.svg</file>
+        <file alias="icons/chevron-right.svg">src/icons/chevron-right.svg</file>
+        <file alias="icons/chevron-down.svg">src/icons/chevron-down.svg</file>
+        <file alias="icons/chevron-down-light.svg">src/icons/chevron-down-light.svg</file>
+        <file alias="icons/openfoam-workbench.svg">src/icons/openfoam-workbench.svg</file>
+        <file alias="data/openfoam_intellisense.json">src/data/openfoam_intellisense.json</file>
+        <file alias="templates/blank/0/U">src/templates/blank/0/U</file>
+        <file alias="templates/blank/0/p">src/templates/blank/0/p</file>
+        <file alias="templates/blank/constant/transportProperties">src/templates/blank/constant/transportProperties</file>
+        <file alias="templates/blank/system/blockMeshDict">src/templates/blank/system/blockMeshDict</file>
+        <file alias="templates/blank/system/controlDict">src/templates/blank/system/controlDict</file>
+        <file alias="templates/blank/system/decomposeParDict">src/templates/blank/system/decomposeParDict</file>
+        <file alias="templates/blank/system/fvSchemes">src/templates/blank/system/fvSchemes</file>
+        <file alias="templates/blank/system/fvSolution">src/templates/blank/system/fvSolution</file>
+        <file alias="templates/cavity/0/U">src/templates/cavity/0/U</file>
+        <file alias="templates/cavity/0/p">src/templates/cavity/0/p</file>
+        <file alias="templates/cavity/constant/transportProperties">src/templates/cavity/constant/transportProperties</file>
+        <file alias="templates/cavity/system/blockMeshDict">src/templates/cavity/system/blockMeshDict</file>
+        <file alias="templates/cavity/system/controlDict">src/templates/cavity/system/controlDict</file>
+        <file alias="templates/cavity/system/decomposeParDict">src/templates/cavity/system/decomposeParDict</file>
+        <file alias="templates/cavity/system/fvSchemes">src/templates/cavity/system/fvSchemes</file>
+        <file alias="templates/cavity/system/fvSolution">src/templates/cavity/system/fvSolution</file>
+        <file alias="templates/channel/0/U">src/templates/channel/0/U</file>
+        <file alias="templates/channel/0/p">src/templates/channel/0/p</file>
+        <file alias="templates/channel/constant/transportProperties">src/templates/channel/constant/transportProperties</file>
+        <file alias="templates/channel/constant/turbulenceProperties">src/templates/channel/constant/turbulenceProperties</file>
+        <file alias="templates/channel/system/blockMeshDict">src/templates/channel/system/blockMeshDict</file>
+        <file alias="templates/channel/system/controlDict">src/templates/channel/system/controlDict</file>
+        <file alias="templates/channel/system/decomposeParDict">src/templates/channel/system/decomposeParDict</file>
+        <file alias="templates/channel/system/fvSchemes">src/templates/channel/system/fvSchemes</file>
+        <file alias="templates/channel/system/fvSolution">src/templates/channel/system/fvSolution</file>
     </qresource>
 </RCC>

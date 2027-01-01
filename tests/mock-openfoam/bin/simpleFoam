@@ -1,0 +1,41 @@
+#!/usr/bin/env bash
+set -u
+source "$(dirname "${BASH_SOURCE[0]}")/_mock_common.sh"
+
+mock_banner "simpleFoam"
+
+if [ ! -d constant/polyMesh ]; then
+    echo "--> FOAM FATAL IO ERROR: cannot find constant/polyMesh; run blockMesh first."
+    exit 1
+fi
+if [ ! -f system/controlDict ]; then
+    echo "--> FOAM FATAL IO ERROR: cannot find system/controlDict"
+    exit 1
+fi
+
+mock_install_trap
+end_time="$(mock_control_value endTime 500)"
+steps="${OFWB_MOCK_STEPS:-30}"
+delay="$(mock_delay)"
+
+echo "Starting SIMPLE iteration loop"
+echo
+
+for ((step = 1; step <= steps; step++)); do
+    t="$(awk -v s="${step}" -v n="${steps}" -v e="${end_time}" 'BEGIN { printf "%.5g", e * s / n }')"
+    echo "Time = ${t}"
+    echo
+    echo "smoothSolver:  Solving for Ux, Initial residual = $(awk -v s="${step}" 'BEGIN { printf "%.3g", 0.12*exp(-0.19*s)+0.00012 }'), Final residual = $(awk -v s="${step}" 'BEGIN { printf "%.3g", 0.00002*exp(-0.1*s)+1.2e-6 }'), No Iterations 2"
+    echo "smoothSolver:  Solving for Uy, Initial residual = $(awk -v s="${step}" 'BEGIN { printf "%.3g", 0.1*exp(-0.18*s)+0.00009 }'), Final residual = $(awk -v s="${step}" 'BEGIN { printf "%.3g", 0.000015*exp(-0.09*s)+8.0e-7 }'), No Iterations 2"
+    echo "GAMG:  Solving for p, Initial residual = $(awk -v s="${step}" 'BEGIN { printf "%.3g", 0.08*exp(-0.2*s)+0.00006 }'), Final residual = $(awk -v s="${step}" 'BEGIN { printf "%.3g", 0.000006*exp(-0.08*s)+3.0e-7 }'), No Iterations 5"
+    echo "time step continuity errors : sum local = 4.5e-09, global = 3.0e-11, cumulative = 8.0e-10"
+    echo "ExecutionTime = $(awk -v s="${step}" 'BEGIN { printf "%.2f", 0.02*s }') s  ClockTime = $(awk -v s="${step}" 'BEGIN { printf "%.0f", 0.1*s }') s"
+    echo
+    sleep "${delay}"
+done
+
+echo "SIMPLE solution converged in ${steps} iterations"
+echo
+echo "End"
+echo
+echo "[mock] simpleFoam finished: ${steps} iterations up to t = ${end_time}. No fields were written by this test shim."

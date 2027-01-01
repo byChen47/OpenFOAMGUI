@@ -1,0 +1,51 @@
+#!/usr/bin/env bash
+set -u
+source "$(dirname "${BASH_SOURCE[0]}")/_mock_common.sh"
+cd "$(pwd)" || exit 1
+
+mock_banner "blockMesh"
+
+if [ ! -f system/blockMeshDict ]; then
+    echo "--> FOAM FATAL IO ERROR:"
+    echo "Cannot find file \"system/blockMeshDict\" in case \"$(pwd)\""
+    exit 1
+fi
+
+# The shim only ships the 20x20x1 cavity seed mesh. Refuse other geometries
+# instead of silently attaching an unrelated mesh to a case.
+if ! grep -Eq 'hex[[:space:]].*\(20 20 1\)' system/blockMeshDict; then
+    echo "--> Mock runtime limitation:"
+    echo "The test shim only provides the 20x20x1 lid-driven cavity seed mesh."
+    echo "Use the cavity template or examples/lidDrivenCavity with the mock runtime."
+    exit 1
+fi
+
+mock_install_trap
+echo "Create time"
+echo
+echo "Creating block mesh from \"system/blockMeshDict\""
+echo "Creating block mesh topology"
+echo "Creating merge pairs"
+echo "Creating merge points"
+echo
+echo "Writing polyMesh"
+
+mkdir -p constant/polyMesh
+if [ ! -d "${OFWB_MOCK_ROOT}/seed/polyMesh" ]; then
+    echo "--> Mock runtime error: seed mesh missing at ${OFWB_MOCK_ROOT}/seed/polyMesh"
+    exit 1
+fi
+cp -a "${OFWB_MOCK_ROOT}/seed/polyMesh/." constant/polyMesh/
+
+echo "----------------"
+echo "Mesh Information"
+echo "----------------"
+echo "  boundingBox: (0 0 0) (0.1 0.1 0.01)"
+echo "  nPoints: 882"
+echo "  nCells: 400"
+echo "  nFaces: 1640"
+echo "  nInternalFaces: 760"
+echo
+echo "End"
+echo
+echo "ExecutionTime = 0.02 s  ClockTime = 0 s"

@@ -1,0 +1,8 @@
+#!/usr/bin/env bash
+set -u
+source "$(dirname "${BASH_SOURCE[0]}")/_mock_common.sh"
+
+mock_banner "postProcess"
+echo "Create time"
+echo "postProcess: executing function objects (test shim, no files written)"
+echo "End"

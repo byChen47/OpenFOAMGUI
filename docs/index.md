@@ -1,18 +1,23 @@
-# OpenFOAM GUI
+# OpenFOAMworkbench · OpenFOAM Workbench 2606
 
-A professional CFD case manager and editor for OpenFOAM, built with Qt 6.10.2.
+**OpenFOAMworkbench** (window title `OpenFOAM Workbench`) is a STAR-CCM+ inspired desktop workbench for **OpenFOAM v2606 (ESI)**: a fixed `OpenFOAM Workbench` window title, a full-width ribbon, a left Workspace dock, multiple Mesh Scenes and editor tabs in the centre, interactive 3D polyMesh scenes with per-boundary visibility and editable boundary colours, ParaView-style field colouring (Point/Cell Data, 16 colour presets, Contour iso-lines/iso-surfaces, Vectors arrow glyphs) and post-processing (time transport and lock, live-refreshing field catalogue, parallel `processor*` reconstruction, Slice / Clip, Plot over Time, GIF/PNG animation export), perspective/orthographic projection, a view-lockable view bar, context properties, Run Setup, a dockable/floating tab-completing solver console that spans only the central workspace when docked at the bottom, searchable command reference and an OpenFOAM-aware VS Code-style code editor with keyword-specific settings — for pre-processing, meshing, running and reviewing cases.
 
-Browse, edit, and save OpenFOAM case files with syntax highlighting, auto-completion, case structure awareness, and integrated configuration panels.
+> **v3.8.0 — new shell and multiple Mesh Scenes, regrouped controls, Contour/Vectors, time/view locks, perspective/orthographic.** The OS title bar is fixed to `OpenFOAM Workbench`; the ribbon spans the top; Workspace is a left dock and a bottom-docked Console spans only the central workspace. Multiple **Mesh Scenes** (`+`, `Ctrl+Shift+N`, `F2`/double-click rename, close, independent state) share the tab bar. Mesh Scene groups its toolbar into VIEW / POST / EXPORT and its overlay into **DATA / TIME / DISPLAY** rows: the time row adds `|◀ ◀ ▶/⏸ ▶ ▶|`, a frame index, `max is N` and **Lock time**; **DISPLAY** adds **Field / Contour / Vectors** (marching-tetrahedra iso-levels with `LEVELS`/`ISO`/`OPACITY`; spatial-binned arrows with `DENSITY`/`SCALE`/`OPACITY`); the view bar adds **Persp/Ortho** and **Lock/Locked**. The v3.7 Point/Cell Data, colour presets, live refresh, persistent command worker and parallel reconstruction remain.
+
+> **v3.8.1 — complete Files tree for large cases.** The Files explorer now lazily loads subdirectories on first expand, replaces the old 1,500-entry / depth-6 truncation with safety limits of 100,000 entries / depth 32, scrolls per pixel with a normal vertical scrollbar, finds files inside collapsed folders when filtering, and polls large trees (>700 entries) every 1500 ms (500 ms for small cases). The real tutorial case `damBreak/damBreak` (1,777 entries — 1,209 files + 568 directories — `postProcessing/sampleSets` has 501 time directories × 2 `.vtp` = 1,002 files) is now shown completely; all v3.8.0 features remain.
+
+> **v3.0 — full code audit and responsiveness/readability pass (renumbered from 3.9.0).** No UI redesign: Stop now goes through the worker stdin pipe (`OFWB_STOP`/`OFWB_KILL`; `stop()` 171–184 ms → 0 ms, `stop → finished` 10–29 ms), Console output is batched (60k-line log 26.2 s → 6.6 s; single big append 11.3 s → 16 ms), successful read-only Console commands skip case/scene reloads, and non-mesh solver/post-processing runs use **quiet refresh** (camera, locks, Field/Contour/Vectors, Slice/Clip and hidden boundaries preserved; fields/time re-read). Run Setup keeps its workflow checks across Apply/refresh/run end. Files polling runs only while the Files page is visible, the signature enumerates each directory once (~40% faster on the 1,777-entry case), and clearing a filter restores the previous expansion. Per-scene raster buffers are reused (1600×1000 Field/PointData −13–20%, Vectors/PointData −15–19%, Contour×4 −13–17%); the field-catalogue signature now includes size + mtime. Final build 2,659,328 bytes / 54 `object_script` entries and 55 objects (36 source + 17 moc + qrc + Win32 resource) / 0 errors / 0 warnings, clean build 83.4 s; the executable is `OpenFOAMworkbench.exe` (2027-01-02 00:28:17, 3.0.0.0, SHA-256 `8F3CBAFA…1C12`); screenshots were not retaken.
+
+> **Windows installer, rename and 3.0 renumbering.** The current release is **3.0**, renumbered from 3.9.0 (features, audit and installer payload unchanged); earlier entries keep their historical version numbers. The program and installer are named **OpenFOAMworkbench** (`OpenFOAMworkbench.exe`); the Inno Setup 6.7.1 installer `OpenFOAMworkbench-Setup-3.0.exe` (about 46 MB; 64-bit Windows 10 1809+ / 11) installs the app, Qt runtime, examples, rendered `README.html`/`README_CN.html` and the complete `docs/` tree, with Start-menu/desktop shortcuts and an uninstaller. It installs to Program Files by default with a current-user option, is not code-signed (SmartScreen may warn), has an English-only wizard (docs are bilingual), and bundles no OpenFOAM solver (solving still needs WSL2 + OpenFOAM). The window title stays `OpenFOAM Workbench`, user settings stay under `%APPDATA%\OpenFOAMGUI\`, the project file remains `OpenFOAMGUI.pro`, and Debian package/command names remain `openfoamgui` / `/usr/bin/openfoamgui`.
 
 ---
 
 ## Quick Links
 
-- [Features](features.md) — full list of capabilities
-- [Usage Guide](usage.md) — how to use the application
-- [Build Instructions](build.md) — compile from source
-- [Project Structure](structure.md) — codebase layout
-- [Changelog](changelog.md) — version history
+- [Workbench 2606](workbench.md) — layout, workflow, command catalogue, runtime bridge and direct dictionary editing
+- [Verification](verification.md) — build and feature checks, plus what was not tested
+- [Build Instructions](build.md) — Qt 6.10.3 / MinGW build, deployment and Windows installer (Inno Setup)
+- [Changelog](changelog.md) — v3.0 (renumbered from 3.9.0), v3.8.1, v3.8, v3.7, v3.6, v3.5, v3.4, v3.3, v3.2, v3.1 and the earlier v3.0.0 release notes
 - [GitHub Repository](https://github.com/byChen47/OpenFOAMGUI)
 
 ---
@@ -21,24 +26,34 @@ Browse, edit, and save OpenFOAM case files with syntax highlighting, auto-comple
 
 | Module | Description |
 |--------|-------------|
-| **Case Browser** | Lazy-loading tree view, multi-case, filter support |
-| **Code Editor** | Multi-tab, syntax highlighting, auto-completion, auto-indent |
-| **C++ Completion** | 200+ STL keywords, header suggestions |
-| **Python Completion** | Python 3 builtins and libraries |
-| **OpenFOAM Completion** | 250+ BC types, schemes, solvers |
-| **Boundary Conditions** | RTM parameter table, 100+ BC types, smart suggestions |
-| **Sync Boundaries** | One-click sync blockMeshDict to 0/ field files |
-| **Run Python / C++** | Execute scripts from editor, configurable paths |
-| **ParaView Integration** | One-click launch, auto-detection |
-| **File Viewer** | PNG/JPG/SVG/EPS with zoom, PDF/Office via system |
+| **Collapsible ribbon** | Seven pages (FILE / GEOMETRY / MESH / PHYSICS / RUN / RESULTS / VIEW); starts as a tab strip, opens on demand and hides after a command |
+| **Slim shell & new icon** | No brand header; a full-width 36 px ribbon (window menu widget) with the case chip, runtime chip and search on the right; the OS title bar is fixed to `OpenFOAM Workbench`; OpenFOAM-inspired mesh-cube/water/droplet icon (SVG + multi-size `.ico`) |
+| **Workspace dock** | A left-only, chrome-free `QDockWidget` (380 px default, 340 px minimum) hosting the simulation tree, case files, Runtime, Run Setup and Properties; because it owns the left column, a bottom Console never extends under it |
+| **Files explorer** | VS Code-style compact tree with chevrons and OpenFOAM-aware coloured icons (fields, dictionaries, polyMesh files, scripts, `.foam`, logs); Enter/double-click opens; **lazy-loaded** subdirectories with no small caps (safety limits 100,000 entries / depth 32), **pixel scrolling** with a vertical scrollbar, **filtering loads collapsed folders**, and **live refresh** only while the Files page is visible (500 ms small / 1500 ms large trees >700 entries), with an AllEntries signature (~40% faster on the 1,777-entry case), filter-clear expansion restore and skip-unchanged `setCase` rebuilds |
+| **Multiple Mesh Scenes** | The **+** tab-bar button, `Ctrl+Shift+N`, VIEW → Scenes or the palette add scenes; `F2`, double-click or **Rename Scene…** renames them (defaults `Mesh Scene`, `Mesh Scene 2`, …); each scene keeps independent field/time/Point-Cell/palette/representation/Contour-Vectors parameters/camera/Slice-Clip/locks/boundary state; scene tabs precede editor tabs, the last scene cannot be closed, and a new scene starts in patch colours |
+| **3D Mesh Scene** | Interactive preview of real ASCII `constant/polyMesh` boundary patches with perspective (default, FOV 32°) or orthographic projection; toolbar groups VIEW (Boundaries, Dimensions, Shape only, Wireframe), POST (Slice, Clip, Plot) and EXPORT (Export PNG); auto-framing between the data bar and view bar; **Boundaries** list with editable colours and **Reset**; compact legend and PNG/JPEG snapshots |
+| **View bar** | Bottom bar (`+X −X +Y −Y +Z −Z ISO Fit ↺ ↻ \| Persp/Ortho \| Lock/Locked`; shown at scene sizes ≥ 760×360 px): axis views, isometric, fit, ±90° roll, perspective/orthographic and view lock; view cube, axes and probe picking follow; shifts left for the Boundaries panel and sits above a bottom-docked console |
+| **Physical fields** | ParaView-style field colouring from ASCII `volScalarField` / `volVectorField` data: `alpha.water`, `p_rgh`, `p`, `U` (magnitude or X/Y/Z), `k`, `epsilon`, `nut`, `nuTilda`, …; **Point Data** / **Cell Data** via DATA; **DISPLAY** Field / Contour / Vectors; TIME row with first/previous/play/next/last, frame index and `max is N`; **Lock time** freezes the current time; 16 presets via **Palette… / Choose Preset**, label colour via **Labels…**; +Z view for 2D meshes; **900 ms field-catalogue refresh**; **Parallel** cases merge `processor0…N` automatically (`parallel ×N`). Bundled `examples/damBreak` demonstrates it |
+| **Contour / Vectors** | **Contour**: `offielddisplay.*` marching tetrahedra on Point Data vertex values; `LEVELS` 1–10 (default 4), single-level `ISO` slider, `OPACITY`; per-iso-value colours on the ramp; 3D iso-surfaces / 2D iso-lines; legend `Contour ×4`. **Vectors**: 24-triangle arrows on spatial-binned cells; `DENSITY` 1–10 (target 140–680 arrows), `SCALE` 0.2×–5.0×, `OPACITY`; sqrt-compressed lengths, 40%-dimmed base field, active-scalar arrow colours; vector fields only. Both close Slice/Clip/Plot; Vectors overlays Wireframe/Shape only |
+| **Time and view locks** | **Lock time** (`Time locked`): freezes the current time; time combo/steps/playback/frame spin disabled; live refresh keeps the time while `max is` updates; a deleted time falls back to latest. **Lock view** (`Locked`): disables orbit/pan/zoom, double-click Fit, axis/ISO/Fit/roll and Persp/Ortho; legend and Plot probe clicks still work. Both are per scene, not persisted, reset on a new/cleared case and do not block snapshot/animation |
+| **Post-processing** | **Slice** (X/Y/Z plane + position) and **Clip** (+ Invert, respects hidden boundaries) with field-coloured cut polygons, Point Data vertex interpolation (`SLICE Z = … · Point`) and flat Cell Data; **Plot over Time** (Min / Mean / Max across all time directories, click the mesh to add a Probe cell curve, CSV export); **Animation…** (in-process GIF89a animation or PNG frame sequence). Slice/Clip/Plot require the Field representation |
+| **New Case templates** | Lid-driven cavity (v2606 icoFoam tutorial), Plane channel (simpleFoam laminar), Blank skeleton |
+| **Run Setup** | Solver/cores, time controls, workflow steps and command preview; explicit write-back to `controlDict` / `decomposeParDict` |
+| **Workflow runner** | blockMesh → checkMesh → decomposePar → solver → reconstructPar → postProcess, with streaming output, progress and Stop |
+| **Smart refresh & Run Setup edits** | Successful read-only Console commands (`echo`/`pwd`/`ls`/`cat`/`grep`/`foamListTimes`, …) skip case/scene reloads; non-mesh solver/post-processing runs use quiet refresh (fields/time re-read; camera, Lock time/Lock view, Field/Contour/Vectors, Slice/Clip and hidden boundaries kept); mesh-ending workflows, F5, failures/stops and non-whitelisted Console commands still fully reload. Workflow checks and unapplied Run Setup edits survive Apply/refresh/run end |
+| **Windows installer & naming** | Inno Setup 6.7.1 installer `OpenFOAMworkbench-Setup-3.0.exe` (~46 MB) for 64-bit Windows 10 1809+/11: installs `OpenFOAMworkbench.exe`, Qt6 runtime/plugins, `examples/`, `README.html` / `README_CN.html`, original README/CHANGELOG, notices and full `docs/`; Start-menu folder `OpenFOAMworkbench` (app, English/Chinese docs, installation notes, sample cases, uninstall) and optional desktop shortcut; Program Files by default or current-user install; silent `/CURRENTUSER` tested; uninstall keeps user INI. Not code-signed (SmartScreen prompt), wizard English-only, no OpenFOAM bundled. Current release is 3.0, renumbered from 3.9.0 (same features and audit); renamed from OpenFOAMGUI.exe; QSettings org, window title, `.pro` name and Debian names unchanged |
+| **Dockable console** | Hidden by default at the bottom and, when docked there, spanning only the central workspace from the Workspace's right edge; status-bar Console toggle, Ctrl+\`, ribbon Output; opens automatically when a command starts. **QDockWidget**: drag to left/right/top/bottom or tear off as a floating window, double-click the title bar to float/dock; dock area and floating geometry persist in user INI; **Reset layout** returns it to the bottom hidden and Workspace to 380 px. Click anywhere in the console to focus the input; Tab completes commands, options, files and folders; Enter runs the highlighted candidate; focus returns after each command. Stop is sent over worker stdin; large output is batched at 16 ms / up to 1,000 lines (60k-line log 26.2 s → 6.6 s) |
+| **WSL runtime** | Windows executes commands directly through `wsl.exe`; startup auto-detects installed WSL distributions and OpenFOAM, verifies `blockMesh` off the UI thread, and opens the left Runtime tab for overrides. **Persistent command worker:** one long-lived `bash --noprofile --norc` sources the bashrc once and runs each command as a base64 stdin script in its own process group; warm `echo` 15–23 ms across runs (final bench 17/17/23 ms), automatic legacy fallback when the worker is not ready/fails; Stop is written to worker stdin (`OFWB_STOP`/`OFWB_KILL`, `stop → finished` about 10–29 ms) with the legacy one-process path unchanged; `OFWB_RUNTIME_DIAGNOSTICS=1` diagnostic output, `OFWB_RUNTIME_LEGACY=1` forces legacy. Drive paths map directly to `/mnt/<drive>` |
+| **Command palette & reference** | `Ctrl+K` over v2606 commands, workspace actions and case files; **Reference** (VIEW / RUN ribbon or palette) searches 69 utilities, solvers, helpers and shell commands and inserts one into the console |
+| **Code editor** | Soft modern palette for OpenFOAM/C++/Bash/Python, current-line gutter highlight, find/replace, save and per-dictionary OpenFOAM key/value completion from the vscode-openfoam v2606 index. The completion card follows VS Code Light+ (coloured kind tiles, matched-prefix highlight, right-hand kind labels); auto-popup on typing, Tab/Enter/Space to accept. **Space after a keyword** lists that file/keyword's selectable settings (1,040 keywords / 12,475 candidates from the vscode-openfoam engine) with type labels and live filtering |
 
 ---
 
 ## Requirements
 
-- **Qt 6.10.2** (MinGW 64-bit)
-- **MinGW-w64** (GCC 15.2+)
-- **OpenFOAM** (v2012–v2512)
+- **Qt 6.10.3** (MinGW 64-bit) for building
+- **MinGW-w64** (GCC 13+) on Windows
+- **OpenFOAM** reachable through WSL2 or local bash — v2606 is the target and preferred on discovery; other installed versions with the classic solvers are accepted. Not bundled.
+- **Windows installer:** 64-bit Windows 10 1809+ / 11 (Inno Setup 6.7.1 package, about 46 MB); it does not bundle an OpenFOAM solver
 - **ParaView** 5.10+ (optional)
-- **Python** 3.x (optional)
-- **g++** (optional, for Run C++)
+- **WSL test runtime** in `tests/mock-openfoam` for deterministic UI verification only

@@ -1,0 +1,8 @@
+#!/usr/bin/env bash
+set -u
+source "$(dirname "${BASH_SOURCE[0]}")/_mock_common.sh"
+
+mock_banner "paraFoam"
+echo "paraFoam: the mock runtime has no ParaView integration."
+echo "Use a real OpenFOAM runtime with ParaView installed to launch the viewer."
+echo "End"

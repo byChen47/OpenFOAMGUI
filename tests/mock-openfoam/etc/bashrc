@@ -1,0 +1,21 @@
+# ---------------------------------------------------------------------------
+# OpenFOAM Workbench 2606 - mock runtime for UI / workflow tests ONLY
+#
+# This file deliberately impersonates a minimal OpenFOAM shell environment so
+# the Workbench "Run" pipeline can be exercised on machines without a real
+# OpenFOAM installation.  The commands in ../bin print plausible log output
+# but perform NO CFD computation.  Never use this runtime for engineering
+# results.
+# ---------------------------------------------------------------------------
+
+_OFWB_MOCK_ETC="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+export OFWB_MOCK_DIR="$(cd "${_OFWB_MOCK_ETC}/.." && pwd)"
+export OFWB_RUNTIME_KIND="mock"
+export WM_PROJECT="OpenFOAM"
+export WM_PROJECT_VERSION="v2606-mock"
+export FOAM_APPBIN="${OFWB_MOCK_DIR}/bin"
+export FOAM_LIBBIN="${OFWB_MOCK_DIR}/lib"
+export PATH="${OFWB_MOCK_DIR}/bin:${PATH}"
+# drvfs / unusual archives can drop execute bits; make the test shims usable.
+chmod +x "${OFWB_MOCK_DIR}"/bin/* 2>/dev/null || true
+unset _OFWB_MOCK_ETC

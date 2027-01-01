@@ -1,0 +1,15 @@
+#!/usr/bin/env bash
+set -u
+source "$(dirname "${BASH_SOURCE[0]}")/_mock_common.sh"
+
+mock_banner "snappyHexMesh"
+if [ ! -d constant/polyMesh ]; then
+    echo "--> FOAM FATAL IO ERROR: cannot find constant/polyMesh; run blockMesh first."
+    exit 1
+fi
+echo "Read mesh"
+echo "Selecting cells..."
+echo "Refining mesh..."
+echo "Snapping mesh..."
+echo "Writing polyMesh"
+echo "End"

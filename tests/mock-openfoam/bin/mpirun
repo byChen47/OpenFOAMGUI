@@ -1,0 +1,13 @@
+#!/usr/bin/env bash
+# Minimal mpirun shim so the Workbench parallel command line can be exercised.
+# Usage: mpirun -np N <solver> [-parallel]
+set -u
+if [ "${1:-}" = "-np" ]; then
+    export OFWB_MOCK_NPROCS="${2:-1}"
+    shift 2
+fi
+if [ "$#" -eq 0 ]; then
+    echo "mpirun (mock): missing command" >&2
+    exit 1
+fi
+exec "$@"

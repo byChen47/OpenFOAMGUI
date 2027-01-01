@@ -1,0 +1,136 @@
+openfoamgui (3.0-1) unstable; urgency=medium
+
+  * v3.0: set the release version number to 3.0 (renumbered from 3.9.0).
+    Functionality is unchanged from the audited 3.9.0 code base; the
+    Windows build, metadata, installer and documentation now use 3.0
+    (Windows FileVersion 3.0.0.0) and the installer is
+    OpenFOAMworkbench-Setup-3.0.exe.
+
+ -- Chen Boyao <bychen47@github.com>  Sat, 02 Jan 2027 00:35:00 +0800
+
+openfoamgui (3.9.0-1) unstable; urgency=medium
+
+  * v3.9.0: code audit and responsiveness/readability pass.
+    Runtime: worker-side stop listener (stop() no longer blocks the UI;
+    stop -> finished ~10-30 ms), unchanged persistent worker command
+    latency.  Console batches large output and trims by block count.
+    Run flow: no duplicate full refresh at run end, read-only Console
+    commands skip the case/scene reload, non-mesh-ending solver/workflow
+    runs refresh fields in place (camera/locks/Slice/Clip preserved), and
+    Run Setup edits and workflow selections survive Apply/refresh/run end.
+    Files tree: unchanged structure keeps the tree, filter clearing
+    restores the previous expansion state, polling only runs while the
+    Files page is visible and window is not minimised, and the directory
+    signature uses one listing per folder (~40 % faster on large cases).
+    Mesh Scene: one reusable software-raster buffer per visible scene
+    (13-20 % faster Point Data/Contour/Vectors frames, up to ~31 % for
+    Vectors/Point Data), colour-map resolution cached, live field refresh
+    detects overwritten files via size/mtime, and a batch of dead
+    members/functions/commands was removed.
+
+ -- Chen Boyao <bychen47@github.com>  Fri, 01 Jan 2027 23:55:00 +0800
+
+openfoamgui (3.8.1-1) unstable; urgency=medium
+
+  * v3.8.1: fix the Workspace Files tree truncating large OpenFOAM cases.
+    The old eager traversal stopped at 1,500 entries and depth 6, so a
+    v2606 interFoam damBreak tutorial (about 1,800 entries, over 1,000
+    under postProcessing) silently lost system/, root files and part of
+    postProcessing.  Files are now populated lazily on first expansion
+    (no practical depth/entry cutoff), the tree scrolls per pixel with a
+    normal vertical scrollbar, tooltips show relative paths, filtering
+    searches unopened folders too, and live refresh keeps expansion,
+    selection and scroll position (polling relaxes to 1.5 s for large
+    trees).
+
+ -- Chen Boyao <bychen47@github.com>  Fri, 01 Jan 2027 23:20:00 +0800
+
+openfoamgui (3.8.0-1) unstable; urgency=medium
+
+  * v3.8.0: Mesh Scene gets a grouped, ParaView-style control layout
+    (VIEW / POST / EXPORT toolbar groups; DATA, TIME and DISPLAY rows;
+    contextual Contour and Vectors controls; bottom view bar with
+    projection and view lock); the Console now docks below the central
+    workspace only instead of running under the Workspace sidebar; new
+    Contour representation (iso-lines / iso-surfaces via marching
+    tetrahedra, 1-10 levels, single-level ISO slider, opacity); new
+    Vectors representation (arrow glyphs over the dimmed field, density,
+    scale and opacity); ParaView-style time transport (first/previous/
+    play/next/last, frame index, max label) with Lock time; Lock view;
+    Perspective / Orthographic projection toggle; multiple renamable
+    Mesh Scene tabs (default "Mesh Scene", "Mesh Scene 2", ...) with
+    custom scene names; the window title is simply "OpenFOAM Workbench".
+
+ -- Chen Boyao <bychen47@github.com>  Fri, 01 Jan 2027 22:30:00 +0800
+
+openfoamgui (3.7.0-1) unstable; urgency=medium
+
+  * v3.7.0: the Console is now a dockable/floating panel (bottom, left,
+    right, top or a free-floating window, with geometry persisted); the
+    Files tree and the Mesh Scene's field/time catalogue refresh live as
+    the solver writes new time directories; commands run through a
+    persistent OpenFOAM worker inside WSL with automatic legacy fallback
+    (hot echo round trip about 15 ms instead of about 800 ms); Mesh Scene
+    gains Point Data / Cell Data display with software z-buffer
+    rasterisation, ParaView-style colour-map presets ("Choose Preset",
+    Invert), editable boundary and colour-bar label colours, and
+    ParaView-style view controls (+X/-X/+Y/-Y/+Z/-Z, ISO, Fit, roll ±90°).
+
+ -- Chen Boyao <bychen47@github.com>  Fri, 01 Jan 2027 21:20:00 +0800
+
+openfoamgui (3.6.0-1) unstable; urgency=medium
+
+  * v3.6.0: keyword-specific setting-value completion (Space after a key in
+    OpenFOAM dictionaries) generated from the bundled vscode-openfoam
+    completion engine; parallel processor* mesh/field reconstruction; time
+    playback; ParaView-style Slice and Clip; Plot over Time with a mesh probe
+    and CSV export; GIF/PNG-sequence field animation export; status bar and
+    case scanning follow processor results.
+
+ -- Chen Boyao <bychen47@github.com>  Fri, 01 Jan 2027 20:20:00 +0800
+
+openfoamgui (3.5.0-1) unstable; urgency=medium
+
+  * v3.5.0: ParaView-style physical field colouring (alpha.water, p_rgh, p, U
+    magnitude/components and more, with time selection and a Cool-to-Warm
+    legend), click-anywhere console focus, whole-row boundary toggles,
+    VS Code-style editor completion and OpenFOAM-aware file tree, a slimmer
+    top strip without the brand bar, a redesigned OpenFOAM app icon, and a
+    bundled damBreak field-visualisation example.
+
+ -- Chen Boyao <bychen47@github.com>  Fri, 01 Jan 2027 19:05:00 +0800
+
+openfoamgui (3.4.0-1) unstable; urgency=medium
+
+  * v3.4.0: per-boundary visibility list and domain size/volume in Mesh Scene,
+    vscode-openfoam-based editor intellisense, console Tab completion and
+    focus restore, searchable 69-command reference, and WSL keep-alive for
+    faster interactive commands.
+
+ -- Chen Boyao <bychen47@github.com>  Fri, 01 Jan 2027 18:15:00 +0800
+
+openfoamgui (3.3.0-1) unstable; urgency=medium
+
+  * v3.3.0: collapsible command ribbon, unified left sidebar with Properties and
+    Run Setup, optional output console, and Shape-only mesh view.
+
+ -- Chen Boyao <bychen47@github.com>  Fri, 01 Jan 2027 17:20:00 +0800
+
+openfoamgui (3.2.0-1) unstable; urgency=medium
+
+  * v3.2.0: WSL auto-detection, Runtime settings in the left sidebar, 7-page ribbon,
+    calmer editor colours, and open-existing-case prioritisation.
+
+ -- Chen Boyao <bychen47@github.com>  Fri, 01 Jan 2027 16:20:00 +0800
+
+openfoamgui (3.1.0-1) unstable; urgency=medium
+
+  * v3.1.0: STAR-CCM+ inspired OpenFOAM v2606 workbench; legacy UI removed.
+
+ -- Chen Boyao <bychen47@github.com>  Fri, 01 Jan 2027 15:20:00 +0800
+
+openfoamgui (2.0.5-1) unstable; urgency=medium
+
+  * v2.0.5 release: BL calculator, turbulence inlet calculator, UI cleanup
+
+ -- Chen Boyao <bychen47@github.com>  Tue, 13 May 2026 16:30:00 +0800

@@ -1,0 +1,40 @@
+#!/usr/bin/env bash
+set -u
+source "$(dirname "${BASH_SOURCE[0]}")/_mock_common.sh"
+
+mock_banner "icoFoam"
+
+if [ ! -d constant/polyMesh ]; then
+    echo "--> FOAM FATAL IO ERROR: cannot find constant/polyMesh; run blockMesh first."
+    exit 1
+fi
+if [ ! -f system/controlDict ]; then
+    echo "--> FOAM FATAL IO ERROR: cannot find system/controlDict"
+    exit 1
+fi
+
+mock_install_trap
+end_time="$(mock_control_value endTime 0.5)"
+steps="${OFWB_MOCK_STEPS:-24}"
+delay="$(mock_delay)"
+
+echo "Starting time loop"
+echo
+
+for ((step = 1; step <= steps; step++)); do
+    t="$(awk -v s="${step}" -v n="${steps}" -v e="${end_time}" 'BEGIN { printf "%.5g", e * s / n }')"
+    echo "Courant Number mean: 0.22 max: 0.24"
+    echo "Time = ${t}"
+    echo
+    echo "PISO: Solving for Ux, Initial residual = $(awk -v s="${step}" 'BEGIN { printf "%.3g", 0.06*exp(-0.16*s)+0.00008 }'), Final residual = $(awk -v s="${step}" 'BEGIN { printf "%.3g", 0.000012*exp(-0.05*s)+1.0e-6 }'), No Iterations 2"
+    echo "PISO: Solving for Uy, Initial residual = $(awk -v s="${step}" 'BEGIN { printf "%.3g", 0.05*exp(-0.15*s)+0.00006 }'), Final residual = $(awk -v s="${step}" 'BEGIN { printf "%.3g", 0.000009*exp(-0.04*s)+9.0e-7 }'), No Iterations 2"
+    echo "PISO: Solving for p, Initial residual = $(awk -v s="${step}" 'BEGIN { printf "%.3g", 0.04*exp(-0.17*s)+0.00004 }'), Final residual = $(awk -v s="${step}" 'BEGIN { printf "%.3g", 0.000004*exp(-0.03*s)+4.0e-7 }'), No Iterations 3"
+    echo "time step continuity errors : sum local = 1.1e-08, global = -2.0e-10, cumulative = -4.0e-09"
+    echo "ExecutionTime = $(awk -v s="${step}" 'BEGIN { printf "%.2f", 0.012*s }') s  ClockTime = $(awk -v s="${step}" 'BEGIN { printf "%.0f", 0.1*s }') s"
+    echo
+    sleep "${delay}"
+done
+
+echo "End"
+echo
+echo "[mock] icoFoam finished: ${steps} time steps up to t = ${end_time}. No fields were written by this test shim."

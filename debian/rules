@@ -1,0 +1,20 @@
+#!/usr/bin/make -f
+
+%:
+	dh $@
+
+override_dh_auto_configure:
+	qmake6 OpenFOAMGUI.pro
+
+override_dh_auto_build:
+	$(MAKE) -f Makefile.Release -j$$(nproc)
+
+override_dh_auto_install:
+	mkdir -p $(CURDIR)/debian/openfoamgui/usr/bin
+	mkdir -p $(CURDIR)/debian/openfoamgui/usr/share/openfoamgui
+	mkdir -p $(CURDIR)/debian/openfoamgui/usr/share/applications
+	mkdir -p $(CURDIR)/debian/openfoamgui/usr/share/icons/hicolor/256x256/apps
+	cp release/OpenFOAMworkbench $(CURDIR)/debian/openfoamgui/usr/bin/openfoamgui
+	cp src/bychen.ico $(CURDIR)/debian/openfoamgui/usr/share/icons/hicolor/256x256/apps/openfoamgui.png
+	printf '[Desktop Entry]\nName=OpenFOAM Workbench\nComment=STAR-CCM+ inspired workbench for OpenFOAM v2606\nExec=openfoamgui\nIcon=openfoamgui\nTerminal=false\nType=Application\nCategories=Science;Engineering;\n' \
+		> $(CURDIR)/debian/openfoamgui/usr/share/applications/openfoamgui.desktop

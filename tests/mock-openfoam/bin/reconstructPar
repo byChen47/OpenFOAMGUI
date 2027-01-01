@@ -1,0 +1,8 @@
+#!/usr/bin/env bash
+set -u
+source "$(dirname "${BASH_SOURCE[0]}")/_mock_common.sh"
+
+mock_banner "reconstructPar"
+echo "Reconstructing fields from processor directories..."
+echo "No processor results were produced by this test shim; nothing to reconstruct."
+echo "End"

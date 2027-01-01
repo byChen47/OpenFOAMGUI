@@ -1,0 +1,14 @@
+# field: alpha.water
+# title: Plot over Time — alpha.water
+# subtitle: examples/damBreak · statistics on 0.05 s steps, probe on odd steps (one sample missing)
+time,Mean,Probe (cell 123)
+0,0.16,
+0.05,,0.08
+0.1,0.18,
+0.15,,0.22
+0.2,0.21,
+0.3,0.24,
+0.35,,0.55
+0.4,0.27,
+0.45,,0.62
+0.5,0.3,

@@ -1,0 +1,15 @@
+# field: alpha.water
+# title: Plot over Time — alpha.water
+# subtitle: examples/damBreak · 11 time directories · cell-centred mean over 2,268 cells
+time,Max,Mean,Min,Probe (cell 123)
+0,1,0.138,0,0.02
+0.05,1,0.146,0,0.05
+0.1,0.999,0.155,0,0.12
+0.15,0.997,0.165,0,0.24
+0.2,0.994,0.176,0,0.41
+0.25,0.991,0.188,0,0.58
+0.3,0.987,0.201,0,0.71
+0.35,0.983,0.215,0,0.79
+0.4,0.978,0.229,0,0.83
+0.45,0.974,0.243,0,0.84
+0.5,0.969,0.257,0,0.82

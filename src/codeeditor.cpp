@@ -1,6 +1,8 @@
 #include "codeeditor.h"
 #include "linenumberarea.h"
 #include "ofhighlighter.h"
+#include "ofintellisense.h"
+#include "wbtheme.h"
 
 #include <QPainter>
 #include <QTextBlock>
@@ -9,15 +11,165 @@
 #include <QTextStream>
 #include <QFileInfo>
 #include <QFont>
+#include <QFontMetrics>
 #include <QRegularExpression>
 #include <QCompleter>
 #include <QAbstractItemView>
+#include <QAbstractItemModel>
 #include <QScrollBar>
 #include <QKeyEvent>
-#include <QStringListModel>
+#include <QSet>
+#include <QStandardItem>
+#include <QStandardItemModel>
+#include <QStyle>
+#include <QStyledItemDelegate>
+#include <QStyleOptionViewItem>
+
+namespace
+{
+enum CompletionRole
+{
+    CompletionKindRole = Qt::UserRole + 11,
+    CompletionKindLabelRole = Qt::UserRole + 12
+};
+
+QString completionKindLabel(const QString &kind)
+{
+    if (kind == QLatin1String("key")) return QStringLiteral("Key");
+    if (kind == QLatin1String("value")) return QStringLiteral("Value");
+    if (kind == QLatin1String("directive")) return QStringLiteral("Directive");
+    if (kind == QLatin1String("variable")) return QStringLiteral("Variable");
+    if (kind == QLatin1String("cpp")) return QStringLiteral("C++");
+    if (kind == QLatin1String("python")) return QStringLiteral("Python");
+    if (kind == QLatin1String("bash") || kind == QLatin1String("shell")) return QStringLiteral("Shell");
+    if (kind == QLatin1String("openfoam")) return QStringLiteral("OpenFOAM");
+    if (kind == QLatin1String("header")) return QStringLiteral("Header");
+    return QStringLiteral("Keyword");
+}
+
+QColor completionKindColor(const QString &kind)
+{
+    if (kind == QLatin1String("key")) return QColor(0x2B, 0x7D, 0xE9);
+    if (kind == QLatin1String("value")) return QColor(0xD9, 0x8A, 0x1C);
+    if (kind == QLatin1String("directive")) return QColor(0x8B, 0x5C, 0xF6);
+    if (kind == QLatin1String("variable")) return QColor(0x0E, 0xA5, 0xA5);
+    if (kind == QLatin1String("cpp")) return QColor(0x2C, 0x8C, 0x99);
+    if (kind == QLatin1String("python")) return QColor(0x3B, 0x82, 0xC4);
+    if (kind == QLatin1String("bash") || kind == QLatin1String("shell")) return QColor(0x4B, 0x8B, 0x5C);
+    if (kind == QLatin1String("openfoam")) return QColor(0x2B, 0x8C, 0xFF);
+    if (kind == QLatin1String("header")) return QColor(0x7B, 0x61, 0xE8);
+    return QColor(0x64, 0x74, 0x8B);
+}
+
+QString completionKindGlyph(const QString &kind)
+{
+    if (kind == QLatin1String("key")) return QStringLiteral("K");
+    if (kind == QLatin1String("value")) return QStringLiteral("=");
+    if (kind == QLatin1String("directive")) return QStringLiteral("#");
+    if (kind == QLatin1String("variable")) return QStringLiteral("$");
+    if (kind == QLatin1String("cpp")) return QStringLiteral("C");
+    if (kind == QLatin1String("python")) return QStringLiteral("P");
+    if (kind == QLatin1String("bash") || kind == QLatin1String("shell")) return QStringLiteral("$");
+    if (kind == QLatin1String("openfoam")) return QStringLiteral("O");
+    if (kind == QLatin1String("header")) return QStringLiteral("H");
+    return QStringLiteral("K");
+}
+
+// VS Code Light+-style suggestion rows: a coloured kind tile, the monospaced
+// word with the typed prefix highlighted, and a muted kind label on the right.
+class EditorCompletionDelegate : public QStyledItemDelegate
+{
+public:
+    explicit EditorCompletionDelegate(QCompleter *completer, QObject *parent = nullptr)
+        : QStyledItemDelegate(parent), m_completer(completer) {}
+
+    QSize sizeHint(const QStyleOptionViewItem &, const QModelIndex &) const override
+    {
+        return QSize(360, 26);
+    }
+
+    void paint(QPainter *painter, const QStyleOptionViewItem &option,
+               const QModelIndex &index) const override
+    {
+        painter->save();
+        painter->setRenderHint(QPainter::Antialiasing, true);
+        const QRectF r = QRectF(option.rect).adjusted(0.0, 1.0, 0.0, -1.0);
+        const bool selected = option.state & QStyle::State_Selected;
+        const bool hover = option.state & QStyle::State_MouseOver;
+        if (selected) {
+            painter->setPen(QPen(QColor(0xC9, 0xDD, 0xF7), 1.0));
+            painter->setBrush(QColor(0xE7, 0xF1, 0xFF));
+            painter->drawRoundedRect(r.adjusted(0.5, 0.5, -0.5, -0.5), 5.0, 5.0);
+        } else if (hover) {
+            painter->setPen(Qt::NoPen);
+            painter->setBrush(QColor(0xF4, 0xF8, 0xFD));
+            painter->drawRoundedRect(r, 5.0, 5.0);
+        }
+
+        const QString kind = index.data(CompletionKindRole).toString();
+        const QString kindLabel = index.data(CompletionKindLabelRole).toString();
+        const QString text = index.data(Qt::DisplayRole).toString();
+
+        // Kind tile.
+        const QRectF tile(r.left() + 9.0, r.center().y() - 7.5, 15.0, 15.0);
+        painter->setPen(Qt::NoPen);
+        painter->setBrush(completionKindColor(kind));
+        painter->drawRoundedRect(tile, 4.0, 4.0);
+        painter->setFont(WbTheme::uiFont(9, QFont::Bold));
+        painter->setPen(QColor("#FFFFFF"));
+        painter->drawText(tile, Qt::AlignCenter, completionKindGlyph(kind));
+
+        // Kind label (right).
+        const QFont kindFont = WbTheme::uiFont(10);
+        const QFontMetricsF kindFm(kindFont);
+        const double kindW = kindFm.horizontalAdvance(kindLabel) + 2.0;
+        const QRectF kindRect(r.right() - kindW - 10.0, r.top(), kindW, r.height());
+        painter->setFont(kindFont);
+        painter->setPen(selected ? QColor("#4F74A8") : QColor("#8594A8"));
+        painter->drawText(kindRect, Qt::AlignRight | Qt::AlignVCenter, kindLabel);
+
+        // Suggestion text with the typed prefix highlighted.
+        const double textLeft = tile.right() + 9.0;
+        const double textWidth = kindRect.left() - 12.0 - textLeft;
+        if (textWidth > 16.0) {
+            painter->save();
+            painter->setClipRect(QRectF(textLeft - 1.0, r.top(), textWidth + 2.0, r.height()));
+            const QFont normalFont = WbTheme::monoFont(12);
+            QFont matchFont = normalFont;
+            matchFont.setWeight(QFont::DemiBold);
+            const QString prefix = m_completer ? m_completer->completionPrefix() : QString();
+            const int matchAt = prefix.isEmpty() ? -1 : text.indexOf(prefix, 0, Qt::CaseInsensitive);
+            double x = textLeft;
+            auto drawPart = [&](const QString &part, const QFont &font, const QColor &color) {
+                if (part.isEmpty())
+                    return;
+                painter->setFont(font);
+                painter->setPen(color);
+                const QFontMetricsF fm(font);
+                painter->drawText(QPointF(x, r.center().y() + fm.ascent() / 2.0 - fm.descent() / 2.0),
+                                  part);
+                x += fm.horizontalAdvance(part);
+            };
+            const QColor ink(selected ? QColor("#122A4A") : QColor("#1E2A3A"));
+            if (matchAt >= 0) {
+                drawPart(text.left(matchAt), normalFont, ink);
+                drawPart(text.mid(matchAt, prefix.size()), matchFont, QColor("#0B57D0"));
+                drawPart(text.mid(matchAt + prefix.size()), normalFont, ink);
+            } else {
+                drawPart(text, normalFont, ink);
+            }
+            painter->restore();
+        }
+        painter->restore();
+    }
+
+private:
+    QCompleter *m_completer = nullptr;
+};
+}
 
 // ── Keyword sets ────────────────────────────────────────────────
-static QStringList cppKeywords() { return {
+static const QStringList& cppKeywords() { static const QStringList words = {
     // ── C++ Language keywords ──
     "class","struct","enum","union","namespace","using","typedef",
     "template","typename","const","constexpr","consteval","constinit",
@@ -76,9 +228,9 @@ static QStringList cppKeywords() { return {
     "Foam","runTime","mesh","time","argList","Info","Warning","FatalError",
     "OStringStream","IStringStream","HashTable","UList","Field","List",
     "word","token","dictionary","entry","regExp","fileName",
-};}
+}; return words; }
 
-static QStringList pyKeywords() { return {
+static const QStringList& pyKeywords() { static const QStringList words = {
     "False","None","True","and","as","assert","async","await","break",
     "class","continue","def","del","elif","else","except","finally",
     "for","from","global","if","import","in","is","lambda","nonlocal",
@@ -88,9 +240,9 @@ static QStringList pyKeywords() { return {
     "open","read","write","append","close","with",
     "import","from","numpy","matplotlib","pandas",
     "def","return","if","else","elif","for","while","break","continue",
-};}
+}; return words; }
 
-static QStringList ofKeywords() { return {
+static const QStringList& ofKeywords() { static const QStringList words = {
     // ── Dictionary structure ──
     "FoamFile","version","format","class","object","location",
     "boundaryField","internalField","dimensions","uniform","nonuniform",
@@ -412,7 +564,7 @@ static QStringList ofKeywords() { return {
     "mapFields","setFields","sample","postProcess",
     "paraFoam","touch","overWrite","collapseEdges","splitMesh",
     "surfaceFind","surfaceSplitByPatch","surfaceRedistributePar",
-};}
+}; return words; }
 
 // ── Constructor ─────────────────────────────────────────────────
 CodeEditor::CodeEditor(QWidget *parent)
@@ -421,10 +573,12 @@ CodeEditor::CodeEditor(QWidget *parent)
     m_lineNumberArea = new LineNumberArea(this);
     m_highlighter = new OFHighlighter(document());
 
-    QFont font("Consolas", 11);
-    font.setStyleHint(QFont::Monospace);
-    setFont(font);
-    setTabStopDistance(40);
+    // Base font follows the shared theme monospace stack resolved by WbTheme
+    // (never a hard-coded single face). WorkbenchWindow applies the same
+    // WbTheme::monoFont(13) when creating editor tabs.
+    setFont(WbTheme::monoFont(13));
+    // One tab stop = four monospace cells of the active editor font.
+    setTabStopDistance(QFontMetricsF(font()).horizontalAdvance(QLatin1Char(' ')) * 4.0);
 
     setLineWrapMode(QPlainTextEdit::NoWrap);
 
@@ -441,6 +595,24 @@ CodeEditor::CodeEditor(QWidget *parent)
     highlightCurrentLine();
 }
 
+// ── Completion popup card ───────────────────────────────────────
+// Styled on the QCompleter popup (a plain QAbstractItemView created by
+// QCompleter::popup()), not on the editor.  Rows are painted by
+// EditorCompletionDelegate; the stylesheet only provides the rounded card.
+static QString completerPopupStyleSheet()
+{
+    return QStringLiteral(
+        "QAbstractItemView {"
+        "  background-color: #FFFFFF;"
+        "  color: #1F2A3A;"
+        "  border: 1px solid #C9D4E2;"
+        "  border-radius: 8px;"
+        "  padding: 4px;"
+        "  outline: 0;"
+        "}"
+        "QAbstractItemView::item { padding: 0px; border: none; }");
+}
+
 // ── Auto-completion ─────────────────────────────────────────────
 void CodeEditor::setupCompleter()
 {
@@ -449,53 +621,106 @@ void CodeEditor::setupCompleter()
     m_completer->setCompletionMode(QCompleter::PopupCompletion);
     m_completer->setCaseSensitivity(Qt::CaseInsensitive);
     m_completer->setFilterMode(Qt::MatchContains);
-    m_completer->setMaxVisibleItems(10);
-    m_completer->popup()->setStyleSheet(
-        "QAbstractItemView { font-family: Consolas; font-size: 12px; "
-        "padding: 2px; border: 1px solid #aaa; background: white; }"
-        "QAbstractItemView::item { padding: 3px 8px; }"
-        "QAbstractItemView::item:selected { background: #0078D7; color: white; }");
+    m_completer->setMaxVisibleItems(12);
 
-    m_completionModel = new QStringListModel(m_completer);
+    m_completionModel = new QStandardItemModel(m_completer);
     m_completer->setModel(m_completionModel);
+
+    // QCompleter creates its popup lazily as a top-level QAbstractItemView, so
+    // neither the editor font nor the editor stylesheet reaches it. Set the
+    // font on the popup itself (instead of a QSS font-family) so the shared
+    // WbTheme monospace stack is honoured, then style the view. Style after
+    // setModel(), because QCompleter re-applies Qt::Popup to the popup there.
+    // WA_TranslucentBackground only turns into a layered window on Windows
+    // when the window is frameless, so request that hint too; it lets the 6px
+    // rounded corners show through instead of leaving opaque square corners.
+    if (QAbstractItemView *popup = m_completer->popup()) {
+        popup->setWindowFlag(Qt::FramelessWindowHint, true);
+        popup->setFont(WbTheme::monoFont(12));
+        popup->setStyleSheet(completerPopupStyleSheet());
+        popup->setAttribute(Qt::WA_TranslucentBackground, true);
+        popup->setMouseTracking(true);
+        popup->setItemDelegate(new EditorCompletionDelegate(m_completer, popup));
+    }
 
     connect(m_completer, QOverload<const QString &>::of(&QCompleter::activated),
             this, &CodeEditor::insertCompletion);
 }
 
-QStringList CodeEditor::completionWords() const
+QList<OFSuggestion> CodeEditor::completionSuggestions() const
 {
-    QStringList words;
-    // Strictly separate by file language — toggles only affect relevant language
+    QList<OFSuggestion> result;
+    QSet<QString> seen;
+    auto appendEntries = [&](const QList<OFSuggestion> &entries) {
+        for (const OFSuggestion &entry : entries) {
+            if (entry.text.isEmpty() || seen.contains(entry.text))
+                continue;
+            seen.insert(entry.text);
+            result.append(entry);
+        }
+    };
+    auto appendWords = [&](const QStringList &words, const QString &kind) {
+        QList<OFSuggestion> entries;
+        entries.reserve(words.size());
+        for (const QString &word : words)
+            entries.append(OFSuggestion{ word, kind });
+        appendEntries(entries);
+    };
+
+    // Keep language sets separate, exactly as before; only the presentation
+    // (kind icons / labels) is new.
     switch (m_language) {
     case FileLanguage::Python:
-        if (m_acPython) words = pyKeywords();
+        if (m_acPython) appendWords(pyKeywords(), QStringLiteral("python"));
         break;
     case FileLanguage::Cpp:
     case FileLanguage::CppHeader:
     case FileLanguage::C:
-        if (m_acCpp) words = cppKeywords();
+        if (m_acCpp) appendWords(cppKeywords(), QStringLiteral("cpp"));
         break;
     case FileLanguage::OpenFOAM:
-        if (m_acOF) words = ofKeywords();
-        if (m_acCpp) words += cppKeywords(); // OF files also use C++/OF classes
+        if (m_acOF) {
+            // Keys and common values observed for this dictionary in the
+            // bundled vscode-openfoam index, then the broader vocabulary.
+            appendEntries(OFIntellisense::suggestionsForFile(m_filePath));
+            appendWords(ofKeywords(), QStringLiteral("openfoam"));
+        }
+        if (m_acCpp) appendWords(cppKeywords(), QStringLiteral("cpp"));
         break;
     case FileLanguage::CMake:
-        if (m_acCpp) words = cppKeywords();
+        if (m_acCpp) appendWords(cppKeywords(), QStringLiteral("cpp"));
         break;
     case FileLanguage::Bash:
-        if (m_acCpp) words = cppKeywords();
-        if (m_acOF)  words += ofKeywords(); // Allrun/Allclean style scripts
+        if (m_acCpp) appendWords(cppKeywords(), QStringLiteral("cpp"));
+        if (m_acOF)  appendWords(ofKeywords(), QStringLiteral("openfoam")); // Allrun/Allclean scripts
         break;
     default:
-        // Unknown — use all enabled sets
-        if (m_acCpp)    words += cppKeywords();
-        if (m_acPython) words += pyKeywords();
-        if (m_acOF)     words += ofKeywords();
+        if (m_acCpp)    appendWords(cppKeywords(), QStringLiteral("cpp"));
+        if (m_acPython) appendWords(pyKeywords(), QStringLiteral("python"));
+        if (m_acOF) {
+            appendEntries(OFIntellisense::suggestionsForFile(m_filePath));
+            appendWords(ofKeywords(), QStringLiteral("openfoam"));
+        }
         break;
     }
-    words.removeDuplicates();
-    return words;
+    return result;
+}
+
+void CodeEditor::populateCompletionModel(const QList<OFSuggestion> &entries)
+{
+    if (!m_completionModel)
+        return;
+    m_completionModel->clear();
+    for (const OFSuggestion &entry : entries) {
+        auto *item = new QStandardItem(entry.text);
+        item->setEditable(false);
+        item->setData(entry.kind, CompletionKindRole);
+        // Keyword-specific settings carry the detail from the vscode-openfoam
+        // knowledge base (e.g. "boundary condition", "solver · ...").
+        item->setData(entry.detail.isEmpty() ? completionKindLabel(entry.kind) : entry.detail,
+                      CompletionKindLabelRole);
+        m_completionModel->appendRow(item);
+    }
 }
 
 // ── Handle automatic brace/code formatting ──
@@ -612,23 +837,46 @@ static QStringList headerFiles() { return {
     "forces.H","functionObject.H","messageStream.H",
 };}
 
-QString CodeEditor::wordUnderCursor() const
+QString CodeEditor::completionPrefix() const
 {
-    QTextCursor tc = textCursor();
-    tc.select(QTextCursor::WordUnderCursor);
-    return tc.selectedText();
+    const QTextCursor tc = textCursor();
+    const QString line = tc.block().text();
+    const int pos = qBound(0, tc.positionInBlock(), int(line.size()));
+    int start = pos;
+    while (start > 0) {
+        const QChar ch = line.at(start - 1);
+        if (ch.isLetterOrNumber() || ch == QLatin1Char('_') || ch == QLatin1Char('.')
+            || ch == QLatin1Char('-') || ch == QLatin1Char('#') || ch == QLatin1Char('$')) {
+            --start;
+        } else {
+            break;
+        }
+    }
+    return line.mid(start, pos - start);
 }
 
 void CodeEditor::insertCompletion(const QString &text)
 {
     QTextCursor tc = textCursor();
+    // Keyword-specific value completion: replace everything typed after the
+    // keyword (multi-word values such as "uniform (0 0 0)" included).
+    if (m_valueCompletion && m_valueInsertStart >= 0 && m_valueInsertStart <= tc.position()) {
+        const int end = tc.position();
+        tc.setPosition(m_valueInsertStart);
+        tc.setPosition(end, QTextCursor::KeepAnchor);
+        tc.insertText(text);
+        setTextCursor(tc);
+        m_valueCompletion = false;
+        m_valueInsertStart = -1;
+        return;
+    }
     int pos = tc.positionInBlock();
     QString line = tc.block().text();
-    // Find start of the identifier being completed (letters, digits, _, ., -)
+    // Find start of the identifier being completed (letters, digits, _, ., -, #, $)
     int start = pos;
     while (start > 0) {
         QChar ch = line[start - 1];
-        if (ch.isLetterOrNumber() || ch == '_' || ch == '.' || ch == '-')
+        if (ch.isLetterOrNumber() || ch == '_' || ch == '.' || ch == '-' || ch == '#' || ch == '$')
             start--;
         else
             break;
@@ -637,6 +885,226 @@ void CodeEditor::insertCompletion(const QString &text)
     tc.setPosition(tc.block().position() + pos, QTextCursor::KeepAnchor);
     tc.insertText(text);
     setTextCursor(tc);
+}
+
+CodeEditor::ValueContext CodeEditor::openFoamValueContext() const
+{
+    ValueContext ctx;
+    if (!m_acOF)
+        return ctx;
+    if (m_language != FileLanguage::OpenFOAM && m_language != FileLanguage::Unknown)
+        return ctx;
+    const QTextCursor tc = textCursor();
+    if (tc.hasSelection())
+        return ctx;
+    const QString line = tc.block().text();
+    const int pos = qBound(0, tc.positionInBlock(), int(line.size()));
+    const QString before = line.left(pos);
+    if (before.contains(QStringLiteral("//")))
+        return ctx;
+    // Inside a /* ... */ block comment: reject when the last "/*" is unclosed.
+    const QString docBefore = toPlainText().left(tc.position());
+    if (docBefore.lastIndexOf(QStringLiteral("/*")) > docBefore.lastIndexOf(QStringLiteral("*/")))
+        return ctx;
+
+    // An OpenFOAM entry is "key value;" — the key is the first token of the
+    // line, optionally followed by '='.  Everything after the first separator
+    // up to the cursor is the value text (which may contain spaces, e.g.
+    // "uniform (0 0 0)").
+    int i = 0;
+    while (i < before.size() && before.at(i).isSpace())
+        ++i;
+    if (i >= before.size())
+        return ctx;
+    const QChar first = before.at(i);
+    if (first == QLatin1Char('#') || first == QLatin1Char('{') || first == QLatin1Char('}')
+        || first == QLatin1Char('}') || first == QLatin1Char(';') || first == QLatin1Char('"'))
+        return ctx;
+    const int keyStart = i;
+    while (i < before.size() && !before.at(i).isSpace() && before.at(i) != QLatin1Char('=')
+           && before.at(i) != QLatin1Char(';') && before.at(i) != QLatin1Char('{')
+           && before.at(i) != QLatin1Char('}')) {
+        ++i;
+    }
+    const QString key = before.mid(keyStart, i - keyStart);
+    static const QRegularExpression keyRe(QStringLiteral(R"(^[A-Za-z_][A-Za-z0-9_.\-(),]*$)"));
+    if (key.isEmpty() || !keyRe.match(key).hasMatch())
+        return ctx;
+    const int keyEnd = i;
+    while (i < before.size() && before.at(i).isSpace())
+        ++i;
+    if (i < before.size() && before.at(i) == QLatin1Char('=')) {
+        ++i;
+        while (i < before.size() && before.at(i).isSpace())
+            ++i;
+    }
+    // Without a space or '=' after the key the user is still typing the key, so
+    // the normal key completion must apply instead of value completion.
+    if (i <= keyEnd)
+        return ctx;
+    const int valueStart = i;
+    const QString typed = before.mid(valueStart);
+    if (typed.contains(QLatin1Char(';')) || typed.contains(QLatin1Char('{'))
+        || typed.contains(QLatin1Char('}'))) {
+        return ctx;
+    }
+    ctx.active = true;
+    ctx.keyword = key;
+    ctx.prefix = typed;
+    ctx.valueStart = valueStart;
+    return ctx;
+}
+
+void CodeEditor::triggerCompletion(bool force)
+{
+    if (!m_completer || (!m_acCpp && !m_acPython && !m_acOF))
+        return;
+
+    const bool openFoamLike = (m_language == FileLanguage::OpenFOAM || m_language == FileLanguage::Unknown);
+    m_completer->setFilterMode(openFoamLike ? Qt::MatchStartsWith : Qt::MatchContains);
+
+    // Don't interrupt with a popup inside a line comment.
+    {
+        const QTextCursor tc = textCursor();
+        const QString before = tc.block().text().left(tc.positionInBlock());
+        if (before.contains(QStringLiteral("//"))) {
+            m_completer->popup()->hide();
+            return;
+        }
+    }
+
+    // ── Keyword-specific settings: after "key " (or while typing its value)
+    // list only the values/settings that the vscode-openfoam knowledge base
+    // offers for that keyword in this file, e.g.
+    //   controlDict:  writeControl → timeStep, runTime, adjustableRunTime, …
+    //   U:            type         → fixedValue, zeroGradient, noSlip, …
+    //   fvSchemes:    default      → steadyState, Euler, backward, …
+    if (openFoamLike && m_acOF) {
+        const ValueContext vc = openFoamValueContext();
+        if (vc.active) {
+            const QList<OFSuggestion> values = OFIntellisense::valuesForKeyword(m_filePath, vc.keyword);
+            if (!values.isEmpty()) {
+                m_valueCompletion = true;
+                m_valueInsertStart = textCursor().block().position() + vc.valueStart;
+                populateCompletionModel(values);
+                m_completer->setFilterMode(Qt::MatchStartsWith);
+                m_completer->setCompletionPrefix(vc.prefix);
+                const int valueCount = m_completer->completionCount();
+                if (valueCount <= 0
+                    || (valueCount == 1
+                        && m_completer->completionModel()->index(0, 0).data().toString() == vc.prefix)) {
+                    m_completer->popup()->hide();
+                    m_valueCompletion = false;
+                    m_valueInsertStart = -1;
+                    return;
+                }
+                const QFontMetricsF labelFm(WbTheme::monoFont(12));
+                const QFontMetricsF detailFm(WbTheme::uiFont(10));
+                double maxLabelW = 0.0;
+                double maxDetailW = 0.0;
+                const int sample = qMin(valueCount, 120);
+                for (int i = 0; i < sample; ++i) {
+                    const QModelIndex mi = m_completer->completionModel()->index(i, 0);
+                    maxLabelW = qMax(maxLabelW, labelFm.horizontalAdvance(mi.data().toString()));
+                    maxDetailW = qMax(maxDetailW, detailFm.horizontalAdvance(
+                                                     mi.data(CompletionKindLabelRole).toString()));
+                }
+                QRect cr = cursorRect();
+                cr.setWidth(qBound(360, int(maxLabelW + maxDetailW + 82.0), 680));
+                m_completer->complete(cr);
+                return;
+            }
+        }
+    }
+    m_valueCompletion = false;
+    m_valueInsertStart = -1;
+
+    const QString prefix = completionPrefix();
+    // OpenFOAM dictionaries suggest from the first character (typing "b"
+    // offers boundaryField, blocks, ...); other languages wait for two.
+    const int minPrefix = (openFoamLike && m_acOF) ? 1 : 2;
+    if (!force && prefix.length() < minPrefix) {
+        m_completer->popup()->hide();
+        return;
+    }
+
+    // ── C/C++ header completion after #include ──
+    if (!openFoamLike) {
+        QTextCursor tc = textCursor();
+        tc.movePosition(QTextCursor::StartOfBlock, QTextCursor::KeepAnchor);
+        const QString line = tc.selectedText();
+        if (line.contains(QStringLiteral("#include"))) {
+            const int pos = textCursor().positionInBlock();
+            const int lt = line.indexOf(QLatin1Char('<'));
+            const int qt = line.indexOf(QLatin1Char('"'));
+            const int delimPos = (lt >= 0 && (qt < 0 || lt < qt)) ? lt : qt;
+            if (delimPos >= 0 && pos > delimPos) {
+                const QChar delim = line.at(delimPos);
+                const QChar closeChar = (delim == QLatin1Char('<')) ? QLatin1Char('>') : QLatin1Char('"');
+                const int closePos = line.indexOf(closeChar, delimPos + 1);
+                if (!(closePos >= 0 && pos > closePos)) {
+                    const QString typed = line.mid(delimPos + 1, pos - delimPos - 1).trimmed();
+                    m_completer->setFilterMode(Qt::MatchContains);
+                    QList<OFSuggestion> headerEntries;
+                    const QStringList headers = headerFiles();
+                    headerEntries.reserve(headers.size());
+                    for (const QString &header : headers)
+                        headerEntries.append(OFSuggestion{ header, QStringLiteral("header") });
+                    populateCompletionModel(headerEntries);
+                    m_completer->setCompletionPrefix(typed);
+                    if (m_completer->completionCount() > 0) {
+                        QRect cr = cursorRect();
+                        cr.setWidth(380);
+                        m_completer->complete(cr);
+                    } else {
+                        m_completer->popup()->hide();
+                    }
+                    return;
+                }
+            }
+        }
+    }
+
+    // ── Keyword / value completion for the current dictionary ──
+    const QList<OFSuggestion> entries = completionSuggestions();
+    if (entries.isEmpty()) {
+        m_completer->popup()->hide();
+        return;
+    }
+    populateCompletionModel(entries);
+    m_completer->setCompletionPrefix(prefix);
+
+    const int count = m_completer->completionCount();
+    if (count <= 0) {
+        m_completer->popup()->hide();
+        return;
+    }
+    // A single match identical to what is already typed adds no value.
+    if (count == 1) {
+        const QString only = m_completer->completionModel()->index(0, 0).data().toString();
+        if (only == prefix) {
+            m_completer->popup()->hide();
+            return;
+        }
+    }
+
+    // VS Code-like card: size to the widest matching label plus the kind tile
+    // and right-hand kind word; cap so long identifiers never span the screen.
+    const QFontMetricsF labelFm(WbTheme::monoFont(12));
+    const QFontMetricsF detailFm(WbTheme::uiFont(10));
+    double maxLabelW = 0.0;
+    double maxDetailW = 0.0;
+    const int sample = qMin(count, 80);
+    for (int i = 0; i < sample; ++i) {
+        const QModelIndex mi = m_completer->completionModel()->index(i, 0);
+        const QString label = mi.data().toString();
+        maxLabelW = qMax(maxLabelW, labelFm.horizontalAdvance(label));
+        maxDetailW = qMax(maxDetailW, detailFm.horizontalAdvance(
+                                         mi.data(CompletionKindLabelRole).toString()));
+    }
+    QRect cr = cursorRect();
+    cr.setWidth(qBound(360, int(maxLabelW + maxDetailW + 82.0), 680));
+    m_completer->complete(cr);
 }
 
 void CodeEditor::keyPressEvent(QKeyEvent *e)
@@ -655,10 +1123,50 @@ void CodeEditor::keyPressEvent(QKeyEvent *e)
         }
         case Qt::Key_Escape:
             m_completer->popup()->hide();
+            m_valueCompletion = false;
+            m_valueInsertStart = -1;
             return;
+        case Qt::Key_Space:
+            // VS Code accepts the highlighted suggestion with Space.  For the
+            // keyword-settings list this also commits multi-word values such
+            // as "uniform (0 0 0)".
+            if (m_valueCompletion) {
+                const QString sel = m_completer->currentCompletion();
+                if (!sel.isEmpty()) {
+                    m_completer->popup()->hide();
+                    insertCompletion(sel);
+                    return;
+                }
+            }
+            break;
         default:
             break;
         }
+    }
+
+    // Ctrl+Space: show suggestions for the current word on demand.
+    if (e->key() == Qt::Key_Space && (e->modifiers() & Qt::ControlModifier)) {
+        triggerCompletion(true);
+        return;
+    }
+
+    // Space after a keyword in an OpenFOAM dictionary opens the selectable
+    // settings for that keyword (from the vscode-openfoam knowledge base).
+    if (e->key() == Qt::Key_Space && e->modifiers() == Qt::NoModifier
+        && (m_language == FileLanguage::OpenFOAM || m_language == FileLanguage::Unknown)) {
+        QPlainTextEdit::keyPressEvent(e);
+        if (m_acOF) {
+            const ValueContext vc = openFoamValueContext();
+            if (vc.active && !OFIntellisense::valuesForKeyword(m_filePath, vc.keyword).isEmpty()) {
+                triggerCompletion(true);
+                return;
+            }
+        }
+        if (m_completer)
+            m_completer->popup()->hide();
+        m_valueCompletion = false;
+        m_valueInsertStart = -1;
+        return;
     }
 
     // ── Auto-indent on Enter ──
@@ -671,78 +1179,18 @@ void CodeEditor::keyPressEvent(QKeyEvent *e)
     // ── Brace completion: { + Enter → formatted block ──
     if (e->key() == Qt::Key_BraceLeft
         && e->modifiers() == Qt::NoModifier) {
-        QPlainTextEdit::keyPressEvent(e);
-        QTextCursor cursor = textCursor();
-        QString line = cursor.block().text().trimmed();
-        // If the line is just "{", auto-create the closing }
-        if (line == "{") {
+        QTextCursor cursor_ = textCursor();
+        QString trimmed = cursor_.block().text().trimmed();
+        if (trimmed.isEmpty() || trimmed == QLatin1Char('{')) {
             handleBraceCompletion();
-            return;
+        } else {
+            QPlainTextEdit::keyPressEvent(e);
         }
-        handleAutoIndent();
         return;
     }
 
     QPlainTextEdit::keyPressEvent(e);
-
-    if (!m_completer || (!m_acCpp && !m_acPython && !m_acOF)) return;
-
-    QString prefix = wordUnderCursor();
-    if (prefix.length() < 2) {
-        m_completer->popup()->hide();
-        return;
-    }
-
-    // ── Header file completion after #include ──
-    {
-        QTextCursor tc = textCursor();
-        tc.movePosition(QTextCursor::StartOfBlock, QTextCursor::KeepAnchor);
-        QString line = tc.selectedText();
-        if (line.contains("#include")) {
-            int pos = textCursor().positionInBlock();
-            int lt = line.indexOf('<');
-            int qt = line.indexOf('"');
-            int delimPos = (lt >= 0 && (qt < 0 || lt < qt)) ? lt : qt;
-            if (delimPos >= 0 && pos > delimPos) {
-                // Check if already closed
-                QChar delim = line[delimPos];
-                QChar closeChar = (delim == '<') ? '>' : '"';
-                int closePos = line.indexOf(closeChar, delimPos + 1);
-                if (closePos >= 0 && pos > closePos) {
-                    // Already past closing delimiter
-                } else {
-                    // Prefix WITHOUT delimiter: just the identifier (e.g. "iostre")
-                    // Model has full headers with brackets (e.g. "<iostream>")
-                    QString typed = line.mid(delimPos + 1, pos - delimPos - 1).trimmed();
-                    m_completionModel->setStringList(headerFiles());
-                    m_completer->setCompletionPrefix(typed);
-                    if (m_completer->completionCount() > 0) {
-                        QRect cr = cursorRect();
-                        cr.setWidth(380);
-                        m_completer->complete(cr);
-                    }
-                    return;
-                }
-            }
-        }
-    }
-
-    // ── Normal keyword completion ──
-    if (m_completer->completionPrefix() != prefix) {
-        m_completionModel->setStringList(completionWords());
-        m_completer->setCompletionPrefix(prefix);
-    } else {
-        m_completer->setCompletionPrefix(prefix);
-    }
-
-    if (m_completer->completionCount() > 0) {
-        QRect cr = cursorRect();
-        cr.setWidth(m_completer->popup()->sizeHintForColumn(0)
-                     + m_completer->popup()->verticalScrollBar()->sizeHint().width() + 4);
-        m_completer->complete(cr);
-    } else {
-        m_completer->popup()->hide();
-    }
+    triggerCompletion(false);
 }
 
 void CodeEditor::setLanguage(FileLanguage lang)
@@ -750,6 +1198,11 @@ void CodeEditor::setLanguage(FileLanguage lang)
     if (m_language == lang) return;
     m_language = lang;
     m_highlighter->setLanguage(lang);
+    if (m_completer) {
+        m_completer->setFilterMode((lang == FileLanguage::OpenFOAM || lang == FileLanguage::Unknown)
+                                       ? Qt::MatchStartsWith
+                                       : Qt::MatchContains);
+    }
 }
 
 int CodeEditor::lineNumberAreaWidth() const
@@ -760,19 +1213,28 @@ int CodeEditor::lineNumberAreaWidth() const
         max /= 10;
         ++digits;
     }
-    int space = 10 + fontMetrics().horizontalAdvance(QLatin1Char('9')) * digits;
+    // 8px padding on each side of the numbers + room for the 1px divider.
+    int space = 17 + fontMetrics().horizontalAdvance(QLatin1Char('9')) * digits;
     return space;
 }
 
 void CodeEditor::updateLineNumberAreaWidth(int /* newBlockCount */)
 {
     setViewportMargins(lineNumberAreaWidth(), 0, 0, 0);
+    // Digit count (or the effective font width) may have changed: repaint the
+    // whole gutter so right-aligned numbers and the divider stay in sync.
+    if (m_lineNumberArea)
+        m_lineNumberArea->update();
 }
 
 void CodeEditor::updateLineNumberArea(const QRect &rect, int dy)
 {
-    if (dy)
-        m_lineNumberArea->scroll(0, dy);
+    // A viewport scroll moves the current-line band in the gutter with the
+    // text, so a plain scroll blit would leave the old band behind: repaint
+    // the full gutter whenever dy != 0 (or the whole viewport changed).
+    // Otherwise repaint the damaged strip, which also refreshes the divider.
+    if (dy || rect.contains(viewport()->rect()))
+        m_lineNumberArea->update();
     else
         m_lineNumberArea->update(0, rect.y(), m_lineNumberArea->width(), rect.height());
 
@@ -787,6 +1249,7 @@ void CodeEditor::resizeEvent(QResizeEvent *event)
     QRect cr = contentsRect();
     m_lineNumberArea->setGeometry(
         QRect(cr.left(), cr.top(), lineNumberAreaWidth(), cr.height()));
+    m_lineNumberArea->update();
 }
 
 void CodeEditor::highlightCurrentLine()
@@ -795,7 +1258,7 @@ void CodeEditor::highlightCurrentLine()
 
     if (!isReadOnly()) {
         QTextEdit::ExtraSelection selection;
-        QColor lineColor = QColor(Qt::yellow).lighter(185);
+        const QColor lineColor("#F4F8FD"); // very light blue current-line band
         selection.format.setBackground(lineColor);
         selection.format.setProperty(QTextFormat::FullWidthSelection, true);
         selection.cursor = textCursor();
@@ -841,14 +1304,14 @@ void CodeEditor::highlightCurrentLine()
             if (match.isNull()) continue;
 
             QTextEdit::ExtraSelection sel;
-            sel.format.setBackground(QColor(180, 220, 255));
+            sel.format.setBackground(QColor("#D9E8FF")); // soft blue bracket match
             sel.cursor = tc; sel.cursor.clearSelection();
             sel.cursor.setPosition(chk.pos);
             sel.cursor.movePosition(QTextCursor::NextCharacter, QTextCursor::KeepAnchor);
             extras.append(sel);
 
             QTextEdit::ExtraSelection sel2;
-            sel2.format.setBackground(QColor(180, 220, 255));
+            sel2.format.setBackground(QColor("#D9E8FF"));
             sel2.cursor = match;
             extras.append(sel2);
             break;
@@ -856,12 +1319,36 @@ void CodeEditor::highlightCurrentLine()
     }
 
     setExtraSelections(extras);
+
+    // The gutter mirrors the current line (soft #EEF5FE band + DemiBold
+    // #2F5FA3 number), so repaint it whenever the cursor moves even though the
+    // text viewport itself only needs the extra-selection refresh.
+    if (m_lineNumberArea)
+        m_lineNumberArea->update();
 }
 
 void CodeEditor::lineNumberAreaPaintEvent(QPaintEvent *event)
 {
+    // Gutter palette (soft light theme).
+    static const QColor gutterBg("#FAFBFD");
+    static const QColor divider("#E7ECF2");
+    static const QColor numberText("#A6B2C2");
+    static const QColor currentNumberText("#2F5FA3");
+    static const QColor currentRowBg("#EEF5FE");
+
     QPainter painter(m_lineNumberArea);
-    painter.fillRect(event->rect(), QColor("#F0F0F0"));
+    painter.fillRect(event->rect(), gutterBg);
+
+    const int gutterWidth = m_lineNumberArea->width();
+    const int separatorX = gutterWidth - 1;   // 1px divider on the last column
+    const int numberRight = separatorX - 8;   // right-align numbers, 8px gutter padding
+    const int currentBlockNumber = textCursor().block().blockNumber();
+
+    QFont normalNumberFont = font();
+    normalNumberFont.setWeight(QFont::Normal);
+    QFont currentNumberFont = font();
+    currentNumberFont.setWeight(QFont::DemiBold);
+    const int lineHeight = QFontMetrics(normalNumberFont).height();
 
     QTextBlock block = firstVisibleBlock();
     int blockNumber = block.blockNumber();
@@ -870,11 +1357,16 @@ void CodeEditor::lineNumberAreaPaintEvent(QPaintEvent *event)
 
     while (block.isValid() && top <= event->rect().bottom()) {
         if (block.isVisible() && bottom >= event->rect().top()) {
-            QString number = QString::number(blockNumber + 1);
-            painter.setPen(QColor("#999999"));
-            painter.drawText(0, top, m_lineNumberArea->width() - 4,
-                             fontMetrics().height(),
-                             Qt::AlignRight, number);
+            const bool isCurrent = (blockNumber == currentBlockNumber);
+            if (isCurrent) {
+                // Very light current-line band, stopping before the divider.
+                painter.fillRect(0, top, separatorX, bottom - top, currentRowBg);
+            }
+            painter.setFont(isCurrent ? currentNumberFont : normalNumberFont);
+            painter.setPen(isCurrent ? currentNumberText : numberText);
+            painter.drawText(QRect(0, top, numberRight, lineHeight),
+                             Qt::AlignRight | Qt::AlignVCenter,
+                             QString::number(blockNumber + 1));
         }
 
         block = block.next();
@@ -882,154 +1374,10 @@ void CodeEditor::lineNumberAreaPaintEvent(QPaintEvent *event)
         bottom = top + qRound(blockBoundingRect(block).height());
         ++blockNumber;
     }
-}
 
-bool CodeEditor::maybeSave()
-{
-    if (!document()->isModified())
-        return true;
-
-    const QMessageBox::StandardButton ret =
-        QMessageBox::warning(this, "OpenFOAM GUI",
-                             "The file has been modified.\n"
-                             "Do you want to save your changes?",
-                             QMessageBox::Save | QMessageBox::Discard
-                             | QMessageBox::Cancel);
-    switch (ret) {
-    case QMessageBox::Save:
-        if (m_filePath.isEmpty())
-            return false;
-        return true;
-    case QMessageBox::Cancel:
-        return false;
-    default:
-        break;
-    }
-    return true;
-}
-
-void CodeEditor::toggleComment()
-{
-    // Determine comment prefix based on language
-    QString commentPrefix;
-    switch (m_language) {
-    case FileLanguage::OpenFOAM:
-    case FileLanguage::Cpp:
-    case FileLanguage::CppHeader:
-    case FileLanguage::C:
-    case FileLanguage::JSON:
-    case FileLanguage::CMake:
-    case FileLanguage::XML:
-        commentPrefix = "//";
-        break;
-    case FileLanguage::Bash:
-    case FileLanguage::Python:
-        commentPrefix = "#";
-        break;
-    default:
-        commentPrefix = "//";
-        break;
-    }
-
-    QTextCursor cursor = textCursor();
-    int startPos, endPos;
-
-    if (cursor.hasSelection()) {
-        startPos = cursor.selectionStart();
-        endPos   = cursor.selectionEnd();
-    } else {
-        // No selection → operate on current line
-        cursor.movePosition(QTextCursor::StartOfBlock);
-        startPos = cursor.position();
-        cursor.movePosition(QTextCursor::EndOfBlock);
-        endPos = cursor.position();
-    }
-
-    // Adjust start to beginning of its line
-    QTextCursor startCur(document());
-    startCur.setPosition(startPos);
-    startCur.movePosition(QTextCursor::StartOfBlock);
-    startPos = startCur.position();
-
-    // Adjust end to end of its line (or keep exact if mid-line)
-    QTextCursor endCur(document());
-    endCur.setPosition(endPos);
-
-    // Check if ALL non-empty lines in selection are already commented
-    QTextCursor checkCur(document());
-    checkCur.setPosition(startPos);
-    bool allCommented = true;
-
-    while (checkCur.position() < endPos) {
-        checkCur.movePosition(QTextCursor::StartOfBlock);
-        QString line = checkCur.block().text();
-        QString trimmed = line.trimmed();
-        if (!trimmed.isEmpty() && !trimmed.startsWith(commentPrefix)) {
-            allCommented = false;
-            break;
-        }
-        checkCur.movePosition(QTextCursor::NextBlock);
-        if (checkCur.position() == checkCur.block().position()
-            && !checkCur.movePosition(QTextCursor::NextBlock))
-            break;
-        if (checkCur.position() >= endPos) break;
-    }
-
-    // Operate line by line
-    QTextCursor opCur(document());
-    opCur.setPosition(startPos);
-    opCur.beginEditBlock();
-
-    while (opCur.position() < endPos || opCur.block().position() == startPos) {
-        opCur.movePosition(QTextCursor::StartOfBlock);
-        int blockStart = opCur.position();
-        QString line = opCur.block().text();
-        QString trimmed = line.trimmed();
-
-        if (trimmed.isEmpty()) {
-            // skip empty lines
-            if (!opCur.movePosition(QTextCursor::NextBlock)) break;
-            if (opCur.position() >= endPos && opCur.block().position() != startPos) break;
-            continue;
-        }
-
-        // Find leading whitespace
-        int leadingSpaces = 0;
-        while (leadingSpaces < line.length() && line[leadingSpaces].isSpace())
-            leadingSpaces++;
-
-        if (allCommented) {
-            // Remove comment prefix
-            int commentStart = line.indexOf(commentPrefix, leadingSpaces);
-            if (commentStart >= 0) {
-                opCur.setPosition(blockStart + commentStart);
-                opCur.movePosition(QTextCursor::Right, QTextCursor::KeepAnchor,
-                                   commentPrefix.length());
-                opCur.removeSelectedText();
-
-                // Remove trailing space after comment prefix
-                opCur.setPosition(blockStart + commentStart);
-                QTextCursor peekCur(document());
-                peekCur.setPosition(blockStart + commentStart);
-                peekCur.movePosition(QTextCursor::Right, QTextCursor::KeepAnchor, 1);
-                if (peekCur.selectedText() == " ") {
-                    peekCur.removeSelectedText();
-                }
-            }
-        } else {
-            // Add comment prefix after leading whitespace
-            opCur.setPosition(blockStart + leadingSpaces);
-            opCur.insertText(commentPrefix + " ");
-        }
-
-        if (!opCur.movePosition(QTextCursor::NextBlock)) break;
-        if (opCur.position() >= endPos && opCur.block().position() != startPos) break;
-    }
-
-    opCur.endEditBlock();
-
-    // Restore a reasonable selection
-    QTextCursor restoreCur(document());
-    restoreCur.setPosition(startPos);
-    setTextCursor(restoreCur);
+    // 1px vertical divider between gutter and text, drawn after the rows so the
+    // current-line band can never cover it; kept at width()-1 (inside gutter).
+    painter.setPen(divider);
+    painter.drawLine(separatorX, event->rect().top(),
+                     separatorX, event->rect().bottom());
 }

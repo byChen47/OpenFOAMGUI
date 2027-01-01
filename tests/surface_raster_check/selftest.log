@@ -1,0 +1,74 @@
+﻿OFSurfaceRaster self-test
+  Qt 6.10.3, release build, images -> D:/7.Harness/OpenFOAMGUI/OpenFOAMGUI/tests/surface_raster_check/images
+
+== A1. Gouraud gradient - big RGB triangle, 1x ==
+  centroid (300,160): raw a=255 r=85 g=85 b=85, barycentric r=84.6 g=85.1 b=85.4
+  row y=100: covered x=84..515, max neighbour diff=1, red range=0..212
+  saved gradient.png                  600x450 
+  saved gradient_preview.png          600x450 
+
+== A2. Two triangles sharing a diagonal, 2x supersampling, horizontal red->blue gradient ==
+  quad interior 420x180=75600 px: non-opaque=0, colour outliers=0, worst |err|=0.63
+  saved gradient_quad_2x.png          480x240 
+  saved gradient_quad_preview.png     480x240 
+
+== B/C. Z-buffer: occlusion, reverse submission order, equal-depth rule ==
+  saved occlusion_forward.png         320x240 
+  saved occlusion_reverse.png         320x240 
+  saved occlusion_tie.png             320x240 
+  saved occlusion_cases.png          1008x264 
+
+== D. Alpha blending (0.5), depth claims, stacking, watertight alpha ==
+  saved alpha_over_opaque.png         240x180 
+  note: alpha=0 blends no colour but claims depth when it passes the depth test (per spec)
+  watertight alpha ss=1: inside 200x200 -> cracks(a<128)=0 double(a>128)=0 other=0 outside=0
+  watertight alpha ss=2: inside 200x200 -> cracks(a<128)=0 double(a>128)=0 other=0 outside=0
+  saved quad_alpha_2x_raw.png         240x240 
+  saved quad_alpha_2x.png             240x240 
+  saved alpha_cases.png               768x204 
+
+== F. 2x supersampling: edge quality, coverage accuracy, cache ==
+  1x: opaque=6555 partial=0 coverage=6555.0 (exact 6570.5, err -15.5)
+  2x: opaque=6390 partial=344 distinct partial alphas=3 coverage=6561.5 (err -9.1)
+  saved edge_1x.png                   200x200 
+  saved edge_2x.png                   200x200 
+  saved edge_zoom_1x_vs_2x.png        612x312 
+
+== I. Differential test: optimized rasterizer vs naive per-pixel reference ==
+  ss=1 opaque       : 76 tris -> alpha mismatches=0, colour mismatches(>2)=0, worst channel diff=1, opaque=6882 partial=0
+  ss=1 mixed-alpha  : 76 tris -> alpha mismatches=0, colour mismatches(>2)=0, worst channel diff=0, opaque=2069 partial=4709
+  ss=2 opaque       : 76 tris -> alpha mismatches=0, colour mismatches(>2)=0, worst channel diff=1, opaque=6882 partial=20
+  ss=2 mixed-alpha  : 76 tris -> alpha mismatches=0, colour mismatches(>2)=0, worst channel diff=0, opaque=2187 partial=3981
+
+== G. Smooth field demo: 80x45 grid (7,200 triangles), 640x360, 1x vs 2x ==
+  field ss=1: max |colour error| vs piecewise-linear field = 0.50 (tol 2, outliers=0), max horizontal neighbour diff = 3
+  field ss=2: max |colour error| vs piecewise-linear field = 0.89 (tol 4, outliers=0), max horizontal neighbour diff = 3
+  saved field_1x.png                  640x360 
+  saved field_2x.png                  640x360 
+  saved field_1x_vs_2x.png           1316x384 
+
+== E. Robustness: NaN/Inf, degenerate, off-screen, huge coordinates, reuse ==
+  rejected 16 malformed/off-screen triangles without crash
+  +-1e30 covering triangle: centre (100,75) raw a=255 r=64 g=64 b=128, expected r=63.8 g=63.8 b=127.5
+  saved huge_coords_preview.png       200x150 
+  saved huge_coords.png               200x150 
+  +-1e9 thin triangle: row 50 opaque=200/200 partial=0, other rows covered=0
+  +-1e9 thin triangle: pixel (0,50) raw a=255 r=64 g=64 b=128, barycentric r=63.7 g=63.8 b=127.5
+  extreme slivers: accepted=2, image valid (no crash)
+
+== H. Repeated clear()/reuse, cache invalidation, depth reset ==
+
+== PERF. 1920x1080, 40,000 triangles, release build, best of runs ==
+[perf] mesh-40k           1920x1080 ss=1  40000 tris (accepted 40000)  addTriangle   24.70 ms  image()   0.00 ms  clear()  3.73 ms  opaque 100.0%  regular grid, tiling the screen
+[perf] mesh-40k           1920x1080 ss=2  40000 tris (accepted 40000)  addTriangle   53.85 ms  image()  14.50 ms  clear() 12.14 ms  opaque 100.0%  same, supersampled
+[perf] random-40k         1920x1080 ss=1  40000 tris (accepted 40000)  addTriangle   80.58 ms  image()   0.00 ms  clear()  3.36 ms  opaque  79.8%  random legs 8..18 px, ~1.6x overdraw
+[perf] random-40k         1920x1080 ss=2  40000 tris (accepted 40000)  addTriangle  210.05 ms  image()  13.24 ms  clear() 10.60 ms  opaque  75.2%  same, supersampled
+[perf] stress-40k         1920x1080 ss=1  40000 tris (accepted 40000)  addTriangle  308.00 ms  image()   0.00 ms  clear()  3.87 ms  opaque  98.6%  random legs 32..64 px, ~22x overdraw (heavy)
+[perf] stress-40k         1920x1080 ss=2  40000 tris (accepted 40000)  addTriangle  821.33 ms  image()  13.46 ms  clear() 11.43 ms  opaque  98.4%  same, supersampled
+[perf] large-40k          1920x1080 ss=1  40000 tris (accepted 40000)  addTriangle  545.29 ms  image()   0.00 ms  clear()  3.71 ms  opaque  98.5%  random legs 80..128 px, ~105x overdraw (reference)
+[perf] large-40k          1920x1080 ss=2  40000 tris (accepted 40000)  addTriangle 2042.90 ms  image()  16.61 ms  clear() 12.13 ms  opaque  98.4%  same, supersampled
+  summary: mesh-40k 24.7 ms (1x) / 53.9 ms (2x); random-40k 80.6 ms (1x) / 210.0 ms (2x); stress-40k 308.0 ms (1x) / 821.3 ms (2x)
+  2x vs 1x: mesh 2.18x, random 2.61x, stress 2.67x; image() 2x downsample: 14.50 / 13.24 / 13.46 ms
+  target: 40,000 triangles, 1920x1080, ss=1, addTriangle total < 150 ms -> checked on mesh-40k and random-40k
+
+=== SUMMARY: 236 checks, 0 failure(s) ===

@@ -1,0 +1,27 @@
+#!/usr/bin/env bash
+set -u
+source "$(dirname "${BASH_SOURCE[0]}")/_mock_common.sh"
+
+mock_banner "decomposePar"
+
+if [ ! -d constant/polyMesh ]; then
+    echo "--> FOAM FATAL IO ERROR: cannot find constant/polyMesh; run blockMesh first."
+    exit 1
+fi
+
+n="${OFWB_MOCK_PROCS:-4}"
+if [ -f system/decomposeParDict ]; then
+    parsed="$(sed -n 's/^[[:space:]]*numberOfSubdomains[[:space:]]\\+\\([0-9]\\+\\).*/\\1/p' system/decomposeParDict | head -n 1)"
+    [ -n "${parsed}" ] && n="${parsed}"
+fi
+
+echo "Create time"
+echo
+echo "decomposePar: reading system/decomposeParDict"
+echo "Number of processor directories = ${n}"
+for ((i = 0; i < n; i++)); do
+    mkdir -p "processor${i}"
+    echo "  processor${i}: 0 cells (mock decomposition)"
+done
+echo
+echo "decomposePar: finished. processor0..processor$((n - 1)) created by test shim."

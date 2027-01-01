@@ -33,3 +33,16 @@ tests/results.txt
 tests/stderr.txt
 tests/test_output.txt
 tests/target_wrapper.sh
+
+# Build working directories
+_deb_build/
+tests/ui_preview/build/
+tests/mock-openfoam/**/__pycache__/
+__pycache__/
+
+# Packaging artifacts
+*.deb
+*.rpm
+
+# IDE
+*.code-workspace

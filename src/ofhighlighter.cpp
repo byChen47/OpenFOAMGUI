@@ -1,5 +1,65 @@
 #include "ofhighlighter.h"
 #include <QRegularExpression>
+#include <QColor>
+#include <QFont>
+
+// ════════════════════════════════════════════════════════════════════
+// Shared editor palette (soft, modern light theme)
+// ════════════════════════════════════════════════════════════════════
+// Every language branch below builds its QTextCharFormat instances from
+// these role helpers, so OpenFOAM dictionaries, C++, Bash, Python, JSON
+// and CMake share one muted palette instead of the old pure blue / purple
+// / green colours. "Strong" roles use DemiBold instead of Bold, secondary
+// roles use Medium and literals stay Normal — enough contrast on the white
+// editor canvas without shouting.
+namespace {
+
+namespace Pal
+{
+    // ── Role colours ──
+    inline QColor blue()   { return QColor("#2E5FA3"); } // keywords, dictionary keys
+    inline QColor cyan()   { return QColor("#0E7490"); } // types, classes, builtins
+    inline QColor teal()   { return QColor("#0F766E"); } // boundary-condition types
+    inline QColor brown()  { return QColor("#A3452B"); } // strings, includes
+    inline QColor amber()  { return QColor("#A16207"); } // numbers
+    inline QColor slate()  { return QColor("#7C8A9B"); } // comments
+    inline QColor purple() { return QColor("#6D4AA8"); } // header keys, directives, decorators, shebang
+    inline QColor ochre()  { return QColor("#8A6200"); } // dimensions vectors, shell/CMake variables
+
+    inline QTextCharFormat makeFormat(const QColor &color,
+                                      QFont::Weight weight = QFont::Normal,
+                                      bool italic = false)
+    {
+        QTextCharFormat fmt;
+        fmt.setForeground(color);
+        fmt.setFontWeight(weight);
+        if (italic)
+            fmt.setFontItalic(true);
+        return fmt;
+    }
+
+    // ── Shared semantic roles ──
+    inline QTextCharFormat keyword()      { return makeFormat(blue(),   QFont::DemiBold); }
+    inline QTextCharFormat type()         { return makeFormat(cyan(),   QFont::Medium); }
+    inline QTextCharFormat builtin()      { return makeFormat(cyan(),   QFont::Medium); }
+    inline QTextCharFormat bcType()       { return makeFormat(teal(),   QFont::DemiBold); }
+    inline QTextCharFormat string()       { return makeFormat(brown()); }
+    inline QTextCharFormat number()       { return makeFormat(amber()); }
+    inline QTextCharFormat comment()      { return makeFormat(slate(),  QFont::Normal, true); }
+    inline QTextCharFormat headerKey()    { return makeFormat(purple(), QFont::DemiBold); }
+    inline QTextCharFormat directive()    { return makeFormat(purple(), QFont::Medium); }
+    inline QTextCharFormat dimensions()   { return makeFormat(ochre()); }
+    inline QTextCharFormat variable()     { return makeFormat(ochre()); }
+    inline QTextCharFormat preprocessor() { return makeFormat(purple(), QFont::Medium); }
+    inline QTextCharFormat include()      { return makeFormat(brown(),  QFont::Medium); }
+    inline QTextCharFormat decorator()    { return makeFormat(purple(), QFont::Medium); }
+    inline QTextCharFormat shebang()      { return makeFormat(purple(), QFont::DemiBold); }
+    inline QTextCharFormat self()         { return makeFormat(purple(), QFont::Medium, true); }
+    inline QTextCharFormat jsonKey()      { return makeFormat(blue(),   QFont::DemiBold); }
+    inline QTextCharFormat boolean()      { return makeFormat(blue(),   QFont::Medium); }
+} // namespace Pal
+
+} // namespace
 
 OFHighlighter::OFHighlighter(QTextDocument *parent)
     : QSyntaxHighlighter(parent)
@@ -40,39 +100,16 @@ void OFHighlighter::clearRules()
 
 void OFHighlighter::setupOpenFOAM()
 {
-    // ── Formats ──
-    QTextCharFormat keywordFmt;
-    keywordFmt.setForeground(QColor("#0000CC"));
-    keywordFmt.setFontWeight(QFont::Bold);
-
-    QTextCharFormat classFmt;
-    classFmt.setForeground(QColor("#A020F0"));
-    classFmt.setFontWeight(QFont::Bold);
-
-    QTextCharFormat numberFmt;
-    numberFmt.setForeground(QColor("#008000"));
-
-    QTextCharFormat stringFmt;
-    stringFmt.setForeground(QColor("#C04000"));
-
-    QTextCharFormat commentFmt;
-    commentFmt.setForeground(QColor("#808080"));
-    commentFmt.setFontItalic(true);
-
-    QTextCharFormat headerFmt;
-    headerFmt.setForeground(QColor("#B8860B"));
-    headerFmt.setFontWeight(QFont::Bold);
-
-    QTextCharFormat dimFmt;
-    dimFmt.setForeground(QColor("#2E8B57"));
-
-    QTextCharFormat directiveFmt;
-    directiveFmt.setForeground(QColor("#00008B"));
-    directiveFmt.setFontWeight(QFont::Bold);
-
-    QTextCharFormat bcTypeFmt;
-    bcTypeFmt.setForeground(QColor("#A020F0"));
-    bcTypeFmt.setFontWeight(QFont::Bold);
+    // ── Formats (shared palette, see Pal above) ──
+    const QTextCharFormat keywordFmt   = Pal::keyword();    // dict keys      #2E5FA3 DemiBold
+    const QTextCharFormat classFmt     = Pal::type();       // field classes  #0E7490 Medium
+    const QTextCharFormat numberFmt    = Pal::number();     // numbers        #A16207
+    const QTextCharFormat stringFmt    = Pal::string();     // strings        #A3452B
+    const QTextCharFormat commentFmt   = Pal::comment();    // comments       #7C8A9B Italic
+    const QTextCharFormat headerFmt    = Pal::headerKey();  // FoamFile keys  #6D4AA8 DemiBold
+    const QTextCharFormat dimFmt       = Pal::dimensions(); // dimensions     #8A6200
+    const QTextCharFormat directiveFmt = Pal::directive();  // solver/scheme  #6D4AA8 Medium
+    const QTextCharFormat bcTypeFmt    = Pal::bcType();     // BC types       #0F766E DemiBold
 
     // Helper
     auto add = [&](const QString &pat, const QTextCharFormat &fmt) {
@@ -159,7 +196,7 @@ void OFHighlighter::setupOpenFOAM()
     add(R"(\[\s*-?\d+\s+-?\d+\s+-?\d+\s+-?\d+\s+-?\d+\s+-?\d+\s+-?\d+\s*\])", dimFmt);
 
     // ── Numbers ──
-    add(R"(\b(uniform|nonuniform)\s+)?-?\b\d+\.?\d*(?:[eE][+-]?\d+)?\b)", numberFmt);
+    add(R"((?:\b(?:uniform|nonuniform)\s+)?-?\b\d+\.?\d*(?:[eE][+-]?\d+)?\b)", numberFmt);
 
     // ── Quoted string patterns ──
     add(R"("[^"]*")", stringFmt);
@@ -179,28 +216,14 @@ void OFHighlighter::setupOpenFOAM()
 
 void OFHighlighter::setupCpp()
 {
-    QTextCharFormat keywordFmt;
-    keywordFmt.setForeground(QColor("#0000CC"));
-    keywordFmt.setFontWeight(QFont::Bold);
-
-    QTextCharFormat typeFmt;
-    typeFmt.setForeground(QColor("#2B91AF"));
-
-    QTextCharFormat numberFmt;
-    numberFmt.setForeground(QColor("#008000"));
-
-    QTextCharFormat stringFmt;
-    stringFmt.setForeground(QColor("#C04000"));
-
-    QTextCharFormat commentFmt;
-    commentFmt.setForeground(QColor("#808080"));
-    commentFmt.setFontItalic(true);
-
-    QTextCharFormat preprocessorFmt;
-    preprocessorFmt.setForeground(QColor("#9B4F96"));
-
-    QTextCharFormat includeFmt;
-    includeFmt.setForeground(QColor("#A31515"));
+    // ── Formats (shared palette) ──
+    const QTextCharFormat keywordFmt      = Pal::keyword();      // keywords     #2E5FA3 DemiBold
+    const QTextCharFormat typeFmt         = Pal::type();         // types/STL    #0E7490 Medium
+    const QTextCharFormat numberFmt       = Pal::number();       // literals     #A16207
+    const QTextCharFormat stringFmt       = Pal::string();       // strings      #A3452B
+    const QTextCharFormat commentFmt      = Pal::comment();      // comments     #7C8A9B Italic
+    const QTextCharFormat preprocessorFmt = Pal::preprocessor(); // #directives  #6D4AA8 Medium
+    const QTextCharFormat includeFmt      = Pal::include();      // <headers>    #A3452B Medium
 
     auto add = [&](const QString &pat, const QTextCharFormat &fmt) {
         m_rules.append({QRegularExpression(pat), fmt});
@@ -235,9 +258,8 @@ void OFHighlighter::setupCpp()
         "surfaceScalarField","dimensionedScalar"
     }) add(QString("\\b%1\\b").arg(tp), typeFmt);
 
-    // ── Preprocessor ──
-    add(R"(^\s*#\s*(include|define|undef|ifdef|ifndef|if|else|elif|endif|pragma|error|warning|line)\b)",
-        preprocessorFmt);
+    m_rules.append({QRegularExpression(R"(^\s*#\s*(include|define|undef|ifdef|ifndef|if|else|elif|endif|pragma|error|warning|line)\b)",
+        QRegularExpression::MultilineOption), preprocessorFmt});
     add(R"(<[^>]+>)", includeFmt);
 
     // ── Numbers ──
@@ -262,25 +284,13 @@ void OFHighlighter::setupCpp()
 
 void OFHighlighter::setupBash()
 {
-    QTextCharFormat keywordFmt;
-    keywordFmt.setForeground(QColor("#0000CC"));
-    keywordFmt.setFontWeight(QFont::Bold);
-
-    QTextCharFormat builtinFmt;
-    builtinFmt.setForeground(QColor("#2B91AF"));
-
-    QTextCharFormat stringFmt;
-    stringFmt.setForeground(QColor("#C04000"));
-
-    QTextCharFormat commentFmt;
-    commentFmt.setForeground(QColor("#808080"));
-    commentFmt.setFontItalic(true);
-
-    QTextCharFormat variableFmt;
-    variableFmt.setForeground(QColor("#B8860B"));
-
-    QTextCharFormat numberFmt;
-    numberFmt.setForeground(QColor("#008000"));
+    // ── Formats (shared palette) ──
+    const QTextCharFormat keywordFmt  = Pal::keyword();  // control flow   #2E5FA3 DemiBold
+    const QTextCharFormat builtinFmt  = Pal::builtin();  // commands       #0E7490 Medium
+    const QTextCharFormat stringFmt   = Pal::string();   // strings        #A3452B
+    const QTextCharFormat commentFmt  = Pal::comment();  // comments       #7C8A9B Italic
+    const QTextCharFormat variableFmt = Pal::variable(); // $vars          #8A6200
+    const QTextCharFormat numberFmt   = Pal::number();   // numbers        #A16207
 
     auto add = [&](const QString &pat, const QTextCharFormat &fmt) {
         m_rules.append({QRegularExpression(pat), fmt});
@@ -315,10 +325,8 @@ void OFHighlighter::setupBash()
     add(R"('[^']*')", stringFmt);
 
     // ── Shebang ──
-    QTextCharFormat shebangFmt;
-    shebangFmt.setForeground(QColor("#9B4F96"));
-    shebangFmt.setFontWeight(QFont::Bold);
-    add(R"(^#!.*)", shebangFmt);
+    const QTextCharFormat shebangFmt = Pal::shebang();   // #!/bin/...     #6D4AA8 DemiBold
+    m_rules.append({QRegularExpression(R"(^#!.*)", QRegularExpression::MultilineOption), shebangFmt});
 
     // ── Comments ──
     add("#[^\n]*", commentFmt);
@@ -330,29 +338,14 @@ void OFHighlighter::setupBash()
 
 void OFHighlighter::setupPython()
 {
-    QTextCharFormat keywordFmt;
-    keywordFmt.setForeground(QColor("#0000CC"));
-    keywordFmt.setFontWeight(QFont::Bold);
-
-    QTextCharFormat builtinFmt;
-    builtinFmt.setForeground(QColor("#2B91AF"));
-
-    QTextCharFormat decoratorFmt;
-    decoratorFmt.setForeground(QColor("#9B4F96"));
-
-    QTextCharFormat stringFmt;
-    stringFmt.setForeground(QColor("#C04000"));
-
-    QTextCharFormat commentFmt;
-    commentFmt.setForeground(QColor("#808080"));
-    commentFmt.setFontItalic(true);
-
-    QTextCharFormat numberFmt;
-    numberFmt.setForeground(QColor("#008000"));
-
-    QTextCharFormat selfFmt;
-    selfFmt.setForeground(QColor("#8B0000"));
-    selfFmt.setFontItalic(true);
+    // ── Formats (shared palette) ──
+    const QTextCharFormat keywordFmt   = Pal::keyword();   // keywords       #2E5FA3 DemiBold
+    const QTextCharFormat builtinFmt   = Pal::builtin();   // builtins       #0E7490 Medium
+    const QTextCharFormat decoratorFmt = Pal::decorator(); // @decorators    #6D4AA8 Medium
+    const QTextCharFormat stringFmt    = Pal::string();    // strings        #A3452B
+    const QTextCharFormat commentFmt   = Pal::comment();   // comments       #7C8A9B Italic
+    const QTextCharFormat numberFmt    = Pal::number();    // numbers        #A16207
+    const QTextCharFormat selfFmt      = Pal::self();      // self / cls     #6D4AA8 Medium Italic
 
     auto add = [&](const QString &pat, const QTextCharFormat &fmt) {
         m_rules.append({QRegularExpression(pat), fmt});
@@ -410,18 +403,11 @@ void OFHighlighter::setupPython()
 
 void OFHighlighter::setupJSON()
 {
-    QTextCharFormat keyFmt;
-    keyFmt.setForeground(QColor("#0000CC"));
-
-    QTextCharFormat stringFmt;
-    stringFmt.setForeground(QColor("#C04000"));
-
-    QTextCharFormat numberFmt;
-    numberFmt.setForeground(QColor("#008000"));
-
-    QTextCharFormat boolFmt;
-    boolFmt.setForeground(QColor("#0000CC"));
-    boolFmt.setFontWeight(QFont::Bold);
+    // ── Formats (shared palette) ──
+    const QTextCharFormat keyFmt    = Pal::jsonKey();  // "key":   #2E5FA3 DemiBold
+    const QTextCharFormat stringFmt = Pal::string();   // "value"  #A3452B
+    const QTextCharFormat numberFmt = Pal::number();   // numbers  #A16207
+    const QTextCharFormat boolFmt   = Pal::boolean();  // bool/null #2E5FA3 Medium
 
     auto add = [&](const QString &pat, const QTextCharFormat &fmt) {
         m_rules.append({QRegularExpression(pat), fmt});
@@ -439,16 +425,10 @@ void OFHighlighter::setupJSON()
 
 void OFHighlighter::setupCMake()
 {
-    QTextCharFormat cmdFmt;
-    cmdFmt.setForeground(QColor("#0000CC"));
-    cmdFmt.setFontWeight(QFont::Bold);
-
-    QTextCharFormat varFmt;
-    varFmt.setForeground(QColor("#B8860B"));
-
-    QTextCharFormat commentFmt;
-    commentFmt.setForeground(QColor("#808080"));
-    commentFmt.setFontItalic(true);
+    // ── Formats (shared palette) ──
+    const QTextCharFormat cmdFmt     = Pal::keyword();  // commands   #2E5FA3 DemiBold
+    const QTextCharFormat varFmt     = Pal::variable(); // ${VAR}     #8A6200
+    const QTextCharFormat commentFmt = Pal::comment();  // comments   #7C8A9B Italic
 
     auto add = [&](const QString &pat, const QTextCharFormat &fmt) {
         m_rules.append({QRegularExpression(pat), fmt});

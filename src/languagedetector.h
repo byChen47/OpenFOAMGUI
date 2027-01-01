@@ -37,9 +37,6 @@ public:
     // Human-readable language name
     static QString languageName(FileLanguage lang);
 
-    // Get common extensions for a language
-    static QStringList extensions(FileLanguage lang);
-
 private:
     static bool isOpenFOAMContent(const QString &content);
     static bool isCppContent(const QString &content);

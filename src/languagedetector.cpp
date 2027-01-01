@@ -150,6 +150,7 @@ bool LanguageDetector::isPythonContent(const QString &content)
 FileLanguage LanguageDetector::detectByContent(const QString &content,
                                                 const QString &filePath)
 {
+    bool inCaseTree = false;
     // Use file path context for better detection
     if (!filePath.isEmpty()) {
         // If file is in 0/, 0.orig/, constant/, system/ — likely OpenFOAM
@@ -159,17 +160,22 @@ FileLanguage LanguageDetector::detectByContent(const QString &content,
         for (int i = 0; i < parts.size(); ++i) {
             const auto &p = parts[i];
             if (p == "0" || p.startsWith("0.") || p == "constant" || p == "system") {
-                // Check if next part is a file (i+1 is the filename)
+                // Dictionaries in these directories are OpenFOAM even while
+                // they are still empty or being freshly written; the language
+                // still falls back to Bash/Python/C++ if the content clearly
+                // belongs to one of those languages.
+                inCaseTree = true;
                 if (!content.isEmpty() && isOpenFOAMContent(content))
                     return FileLanguage::OpenFOAM;
                 if (content.isEmpty())
-                    return FileLanguage::OpenFOAM; // heuristic
+                    return FileLanguage::OpenFOAM;
                 break;
             }
             // Check if part is a time directory (number)
             bool isNum = false;
             p.toDouble(&isNum);
-            if (isNum) {
+            if (isNum && i == parts.size() - 2) {
+                inCaseTree = true;
                 if (!content.isEmpty() && isOpenFOAMContent(content))
                     return FileLanguage::OpenFOAM;
                 if (content.isEmpty())
@@ -191,6 +197,12 @@ FileLanguage LanguageDetector::detectByContent(const QString &content,
         return FileLanguage::Python;
     if (isCppContent(content))
         return FileLanguage::Cpp;
+
+    // New or unusual dictionary under 0/, a time directory, constant/ or
+    // system/ that is not clearly another language: keep it OpenFOAM so
+    // keyword completion and highlighting stay available while editing.
+    if (inCaseTree)
+        return FileLanguage::OpenFOAM;
 
     return FileLanguage::Unknown;
 }
@@ -237,26 +249,4 @@ QString LanguageDetector::languageName(FileLanguage lang)
     case FileLanguage::Unknown:    return "Unknown";
     }
     return "Unknown";
-}
-
-QStringList LanguageDetector::extensions(FileLanguage lang)
-{
-    switch (lang) {
-    case FileLanguage::Cpp:
-        return {"C", "cpp", "cxx", "cc", "c++"};
-    case FileLanguage::CppHeader:
-        return {"H", "h", "hpp", "hxx", "hh"};
-    case FileLanguage::C:
-        return {"c"};
-    case FileLanguage::Bash:
-        return {"sh", "bash", "zsh"};
-    case FileLanguage::Python:
-        return {"py", "pyw", "pyx"};
-    case FileLanguage::CMake:
-        return {"cmake"};
-    case FileLanguage::JSON:
-        return {"json"};
-    default:
-        return {};
-    }
 }

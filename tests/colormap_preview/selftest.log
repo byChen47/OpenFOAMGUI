@@ -1,0 +1,226 @@
+OFColorMaps / OFColorMapDialog self-test
+Qt 6.10.3, platform offscreen, font family Segoe UI
+
+== Preset data (OFColorMaps / OFColorMap) ==
+  ok     16 presets registered
+  ok     names() matches the 16 ParaView names in screenshot order
+  ok     defaultPresetName() == "Cool to Warm"
+  ok     preset names are unique
+  info   Fast: 17 stops, #0E0E78 -> #96141E
+  info   Turbo: 17 stops, #30123B -> #7A0403
+  info   Cool to Warm: 17 stops, #3B4CC0 -> #B40426
+  info   Cool to Warm (Extended): 17 stops, #000059 -> #591236
+  info   Black-Body Radiation: 11 stops, #000000 -> #FFFFFF
+  info   X Ray: 9 stops, #FFFFFF -> #000000
+  info   Inferno (matplotlib): 17 stops, #000004 -> #FCFFA4
+  info   Black, Blue and White: 7 stops, #000000 -> #FFFFFF
+  info   Blue Orange (divergent): 17 stops, #16014C -> #300012
+  info   Viridis (matplotlib): 17 stops, #440154 -> #FDE725
+  info   Cold and Hot: 13 stops, #00FFFF -> #FFFF00
+  info   Linear Green (Gr4L): 17 stops, #0E1C1F -> #FFFBE6
+  info   Rainbow Desaturated: 8 stops, #4747DB -> #E04D4D
+  info   Blue - Green - Orange: 17 stops, #D4E8FA -> #730200
+  info   Rainbow Uniform: 17 stops, #0561FF -> #AE0D6A
+  info   Yellow - Gray - Blue: 17 stops, #4D0C17 -> #E3F4FB
+  ok     every preset has 7..17 stops
+  ok     stops start at 0, end at 1 and stay inside [0, 1]
+  ok     stop positions strictly increase
+  ok     all stop colours are valid and opaque
+  ok     find() returns the stored preset for every name and isKnown() agrees
+  ok     find() returns nullptr for an unknown name
+  ok     find() is case-sensitive ("turbo" -> nullptr)
+  ok     find("") -> nullptr
+  ok     isKnown() rejects wrong case and empty names
+  ok     names containing a comma work ("Black, Blue and White")
+  ok     names containing spaced hyphens work ("Blue - Green - Orange")
+  ok     colorAt(0) / colorAt(1) equal the first / last stop for every preset
+  ok     Cool to Warm at 0 == legacy (59, 76, 192)
+  ok     Cool to Warm at 0.5 == legacy (221, 221, 221)
+  ok     Cool to Warm at 1 == legacy (180, 4, 38)
+  ok     Turbo endpoints match #30123B / #7A0403
+  ok     Viridis endpoints match #440154 / #FDE725
+  ok     Inferno endpoints match #000004 / #FCFFA4
+  ok     X Ray runs white at 0 -> black at 1 (ParaView direction)
+  ok     Cold and Hot keeps its sharp 0.45 / 0.5 / 0.55 control points
+  ok     Black, Blue and White keeps its control nodes (0,0,128) and (0,128,255)
+  ok     colorAt(0.5) matches the expected LUT midpoint for all 16 presets
+  ok     colorAt() linearly interpolates adjacent stops (5 positions x 16 presets vs reference)
+  ok     t is clamped to [0, 1]
+  ok     NaN t is treated as 0
+  ok     inverted colorAt(t) == colorAt(1 - t) at 7 positions x 16 presets
+  ok     inverted Turbo swaps the endpoint colours
+  ok     inverted X Ray runs black -> white
+  ok     inverting Cool to Warm leaves its midpoint unchanged
+  ok     unknown names (incl. wrong case) fall back to Cool to Warm, also when inverted
+  ok     Cool to Warm equals legacy fieldColorAt() exactly at 0, 0.25, 0.5, 0.75 and 1
+  ok     Cool to Warm stays within 1/255 of legacy fieldColorAt() across 1001 samples (max diff 1; 825 samples differ by 1)
+
+== Dialog construction, defaults and sizing ==
+  ok     objectName is OFColorMapDialog
+  ok     windowTitle is "Choose Preset"
+  ok     dialog is modal (exec()-friendly)
+  ok     default size is 760x560 (got 760x560)
+  ok     minimum size is 600x420
+  ok     constructor neither shows nor blocks
+  ok     selectedPreset() defaults to currentPreset
+  ok     inverted() defaults to false
+  ok     search QLineEdit exists
+  ok     search placeholder is "Search …"
+  ok     search has a themed clear action (OFColorMapClear)
+  ok     clear action is hidden while the search box is empty
+  ok     Invert checkbox exists and starts unchecked
+  ok     OK and Cancel buttons exist with the right labels
+  ok     OK is the default button and starts enabled
+  ok     Cancel is not the default button
+  ok     header count starts at "16 presets"
+  ok     custom card grid exists
+  ok     card grid viewport exists
+  ok     footer gradient preview exists
+  ok     all 16 presets are listed in presets() order
+  ok     show() displays the dialog without exec()
+  ok     search box receives the initial keyboard focus
+  ok     the current preset's card is visible on open
+  ok     Inverted tag is hidden while not inverted
+  ok     unknown currentPreset falls back to Cool to Warm
+  ok     fallback still lists all 16 presets
+  ok     wrong-case currentPreset falls back to Cool to Warm
+  ok     inverted=true is reported by inverted()
+  ok     inverted=true checks the Invert checkbox
+  ok     empty currentPreset falls back to Cool to Warm
+  ok     constructor honours the last preset and inverted=true
+  ok     Inverted tag is visible when the dialog opens inverted
+  ok     the last preset is scrolled into view on open
+
+== Search and filtering ==
+  ok     search, OK, count and viewport found
+  ok     search "blue" -> 4 presets in presets() order
+  ok     hidden selection moves to the first match
+  ok     header count reads "4 of 16 presets"
+  ok     OK is enabled while matches exist
+  ok     search is case-insensitive ("BLUE" matches)
+  ok     selection survives a case-only search change
+  ok     search "green" -> Linear Green, Blue - Green - Orange (preset order)
+  ok     filter change picks the first match
+  ok     search "warm" -> both Cool to Warm variants
+  ok     search "matplotlib" -> Inferno and Viridis
+  ok     surrounding whitespace is ignored ("  rainbow  ")
+  ok     search "x ray" finds "X Ray"
+  ok     punctuation is not normalised ("X-Ray" -> no match)
+  ok     selection is kept while the filter hides everything
+  ok     search "zzzz" -> no presets
+  ok     OK is disabled when nothing matches
+  ok     header count reads "0 of 16 presets"
+  ok     last valid selection stays readable while the list is empty
+  ok     Enter with no match does not accept
+  ok     clicking the disabled OK does nothing
+  ok     clearing the search restores all 16 presets
+  ok     the previous selection is restored after a no-match search
+  ok     OK is re-enabled and the count returns to "16 presets"
+  ok     filter change moves to the first match when current is hidden
+  ok     Blue Orange (divergent) card is visible in the "blue" results
+  ok     clicking a filtered card selects it
+  ok     search "orange" -> Blue Orange, Blue - Green - Orange
+  ok     selection is kept when it still matches the new filter
+  ok     clearing the filter keeps the selection
+  ok     setSearchText() filters and auto-selects the first match
+  ok     Enter in the search box accepts the dialog
+  ok     the accepted preset is the first search match
+  ok     search "inferno" -> Inferno (matplotlib)
+  ok     clear button appears once the search box has text
+  ok     clicking the clear button empties the search box
+  ok     the clear button restores all 16 presets
+  ok     the kept selection stays selected after using the clear button
+
+== Invert state, painted cards and footer preview ==
+  ok     Invert checkbox, Inverted tag, preview strip and viewport found
+  ok     Inverted tag is hidden before ticking Invert
+  ok     Turbo (selected) and Fast (unselected) cards are visible
+  ok     painted bar left end matches Turbo at t=0.014 (#341E54 vs #341D52)
+  ok     painted bar midpoint matches Turbo at 0.5 (#A2FD3D vs #A3FD3C)
+  ok     painted bar right end matches Turbo at t=0.986 (#860902 vs #850803)
+  ok     selected card is tinted accent-soft (#EEF5FF)
+  ok     unselected card stays white (#FFFFFF)
+  ok     footer preview shows the selected ramp (#A5FC3C)
+  ok     clicking Invert checks the checkbox and sets inverted() to true
+  ok     Inverted tag becomes visible
+  ok     toggling Invert does not change the selected preset
+  ok     inverted bar left end matches Turbo at 1-t (#860902 vs #850803)
+  ok     inverted bar right end matches Turbo at 1-t (#341E54 vs #341D52)
+  ok     inverting leaves the Turbo midpoint colour unchanged
+  ok     bar pixels visibly change when inverted (left red 52 -> 134)
+  ok     footer preview follows the Invert state
+  ok     unticking Invert hides the tag and reports false
+  ok     unticking Invert restores the original ramp pixels
+  ok     constructor inverted=true is reflected in the checkbox
+  ok     Inverted tag is visible on an inverted dialog
+  ok     X Ray card is visible
+  ok     opened inverted, X Ray preview runs black -> white (#040404 -> #FBFBFB)
+
+== Mouse, keyboard and accept/reject ==
+  ok     search box starts with keyboard focus
+  ok     Black-Body Radiation card is visible
+  ok     hovering another card does not change the selection
+  ok     Down in the search box moves one row down (Cool to Warm -> Black-Body Radiation)
+  ok     Up in the search box moves one row up
+  ok     Turbo card is visible
+  ok     left click selects a card
+  ok     clicking a card moves keyboard focus to the grid
+  ok     Right moves one card forward (Turbo -> Cool to Warm)
+  ok     Left moves one card back
+  ok     Down moves one row (Turbo -> Cool to Warm (Extended))
+  ok     Up moves one row back
+  ok     Home selects Fast and keeps it visible
+  ok     End selects the last preset and scrolls it into view
+  ok     Enter on the grid accepts the dialog
+  ok     the accepted selection is the highlighted preset
+  ok     Down with focus on Invert moves the card selection
+  ok     Up with focus on Invert moves the selection back
+  ok     Space toggles Invert and keeps the selection
+  ok     Esc in the search box rejects the dialog
+  ok     rejecting leaves the original selection readable
+  ok     the grid is focused after clicking a card
+  ok     Esc on the grid rejects the dialog
+  ok     clicking Cancel rejects
+  ok     Inferno card is visible for the OK-click test
+  ok     clicking Inferno selects it
+  ok     clicking OK accepts
+  ok     OK returns the clicked preset
+  ok     Inferno card is visible for the double-click test
+  ok     double-clicking a card accepts
+  ok     double-click applies the double-clicked preset
+  ok     double-clicking the gap between cards accepts nothing
+  ok     exec() returns Accepted once accepted
+  ok     selectedPreset() is readable after exec()
+  ok     exec() returns Rejected on reject() and inverted() survives
+
+== Layout, resizing, scrolling ==
+  ok     card grid owns a vertical scroll bar
+  ok     16 cards overflow the default 760x560 grid (scroll range > 0)
+  ok     Fast, Turbo and Cool to Warm are visible at the default size
+  ok     cards 0 and 1 share the first row (two columns)
+  ok     card 2 starts a new row under card 0
+  ok     card size is sensible (width 343, height 78)
+  ok     both columns fit in the viewport with a margin for the halo
+  ok     the first row leaves room for the focus halo
+  ok     the grid is inset from the dialog edge
+  ok     there is a clear gap between the columns
+  ok     the mouse wheel scrolls the grid down
+  ok     dialog resizes to 1000x700
+  ok     cards widen when the dialog grows
+  ok     still exactly two columns when wide
+  ok     dialog shrinks to the 600x420 minimum
+  ok     two columns remain at the minimum size
+  ok     cards shrink to fit the minimum width
+  ok     the grid still scrolls at the minimum size
+  ok     selected Cool to Warm remains visible at the minimum height
+  ok     requests below 600x420 are clamped to the minimum
+  ok     the bottom preset is the current selection
+  ok     the default selection is scrolled into view
+  ok     the last card sits in the right column
+  ok     the grid is scrolled down for the last preset
+  ok     cards scrolled out of view report a null rect
+  ok     all 16 cards fit at a tall size
+  ok     no scrolling is needed when all cards fit
+  ok     the scroll position returns to the top when content fits
+
+SELFTEST OK (194 checks)

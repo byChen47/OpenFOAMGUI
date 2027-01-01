@@ -1,0 +1,45 @@
+#!/usr/bin/env bash
+set -u
+source "$(dirname "${BASH_SOURCE[0]}")/_mock_common.sh"
+
+mock_banner "checkMesh"
+
+for f in points faces owner neighbour boundary; do
+    if [ ! -f "constant/polyMesh/${f}" ]; then
+        echo "--> FOAM FATAL IO ERROR:"
+        echo "Cannot find \"constant/polyMesh/${f}\" in case \"$(pwd)\""
+        echo "Run blockMesh first."
+        exit 1
+    fi
+done
+
+echo "Create time"
+echo
+echo "Mesh stats"
+echo "    points:           882"
+echo "    faces:            1640"
+echo "    internal faces:   760"
+echo "    cells:            400"
+echo "    faces per cell:   6"
+echo "    boundary patches: 3"
+echo "    point zones:      0"
+echo "    face zones:       0"
+echo "    cell zones:       0"
+echo
+echo "Checking topology..."
+echo "    Checking boundary definition... OK."
+echo "    Checking cell to face addressing... OK."
+echo "    Checking upper triangular ordering... OK."
+echo "    Checking owner/neighbour addressing... OK."
+echo
+echo "Checking geometry..."
+echo "    Checking face sharing... OK."
+echo "    Checking manifoldness... OK."
+echo "    Checking face orientation... OK."
+echo "    Checking cell volumes... OK."
+echo
+echo "Mesh OK."
+echo
+echo "End"
+echo
+echo "ExecutionTime = 0.03 s  ClockTime = 0 s"

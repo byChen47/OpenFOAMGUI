@@ -1,0 +1,47 @@
+﻿[PASS] temporary directory available for CSV output
+[PASS] dialog is not modal
+[PASS] windowModality is Qt::NonModal
+[PASS] window title follows title argument
+[PASS] minimum size is 600x420
+[PASS] default size is 760x520
+[PASS] field name derived from title: alpha.water
+[PASS] suggested CSV name is plot_alpha.water.csv
+[PASS] series() returns the 4 constructed series
+[PASS] Export CSV… button exists and is enabled with data
+[PASS] Close button exists
+[PASS] show() displays the dialog without blocking
+[PASS] Close button hides the dialog
+[PASS] Close button emits QDialog::finished(Rejected)
+[PASS] Esc hides the dialog
+[PASS] Esc emits QDialog::finished(Rejected)
+[PASS] window-close (close()) hides the dialog and emits QDialog::finished(Rejected)
+[PASS] setSeries(series) replaces all series (4 -> 3)
+[PASS] setSeries keeps the window geometry
+[PASS] Export remains enabled after setSeries
+[PASS] setSeries adds the probe curve (3 -> 4)
+[PASS] adding a probe keeps the window geometry
+[PASS] setSeries({}) clears all series
+[PASS] Export is disabled when there is no data
+[PASS] series whose samples are all NaN count as no data (Export disabled)
+[PASS] Export is re-enabled when data returns
+[PASS] empty dialog disables Export CSV
+[PASS] empty dialog still shows (No data state)
+[PASS] exportCsv reports success
+[PASS] footer reports the export: 'Exported 3 series · 6 rows → mixed.csv'
+  footer status: Exported 3 series · 6 rows → mixed.csv
+[PASS] CSV file is not empty
+[PASS] CSV has no UTF-8 BOM
+[PASS] CSV bytes match the expected comments, header, row union and empty cells
+[PASS] first CSV line is '# field: alpha.water'
+[PASS] UTF-8 subtitle round-trips (· 混合网格 α)
+[PASS] setFieldName("U (x)") suggests plot_U_x.csv
+[PASS] a title without a dash is used as the field name
+[PASS] static writeCsv derives an empty field from the title and skips an empty subtitle
+[PASS] exportCsv returns false with a message for an unwritable path
+  expected failure message: Cannot open "C:\Users\15745\AppData\Local\Temp\OpenFOAM Workbench-JTnZOX\no\such\dir\out.csv" for writing: 系统找不到指定的路径。
+[PASS] footer reports a failed export without leaving the stale success note
+  footer status after failure: Export failed — the file was not written
+[PASS] exportCsv overwrites an existing CSV
+[PASS] footer returns to the success note after a successful retry
+
+SELFTEST OK

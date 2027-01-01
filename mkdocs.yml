@@ -1,5 +1,5 @@
 site_name: OpenFOAM GUI
-site_description: A CFD case manager and editor for OpenFOAM, built with Qt 6.10.2
+site_description: A STAR-CCM+ inspired OpenFOAM v2606 workbench, built with Qt 6.10.3
 site_author: byChen47
 repo_url: https://github.com/byChen47/OpenFOAMGUI
 repo_name: byChen47/OpenFOAMGUI
@@ -38,8 +38,7 @@ markdown_extensions:
 
 nav:
   - Home: index.md
-  - Features: features.md
-  - Usage Guide: usage.md
+  - Workbench 2606: workbench.md
   - Build Instructions: build.md
-  - Project Structure: structure.md
+  - Verification: verification.md
   - Changelog: changelog.md
